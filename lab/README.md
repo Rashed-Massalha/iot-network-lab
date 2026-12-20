@@ -49,7 +49,7 @@ Interface-level plan: `docs/design.md`.
 ## Commands (run from the repo root, `~/iot-network-lab`)
 
 ```bash
-for i in router:1.0 switch:1.1 attacker:1.0; do docker build -t iot-lab/$i images/${i%:*}; done   # once: local images (Phase 5)
+for i in router:1.1 switch:1.1 attacker:1.1; do docker build -t iot-lab/$i images/${i%:*}; done   # once: local images (Phase 5)
 (cd thingsboard && docker compose up -d)            # ThingsBoard must be running first
 scripts/provision_tb.sh                             # ThingsBoard devices + sensor token files, BEFORE deploy (Phase 4)
 containerlab deploy  -t lab/iot.clab.yml            # start (about 10 s; OSPF FULL a few s later)

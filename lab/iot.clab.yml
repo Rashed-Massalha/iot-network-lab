@@ -3,6 +3,8 @@
 # Phase 1: the 6 FRR routers and the 7 router-to-router links (core routed network).
 # Phase 2: ThingsBoard (the running "thingsboard" container from thingsboard/
 #          docker-compose.yml) attached to r-cloud eth3 as an ext-container node.
+# Phase 6: sensors read their transport mode (plain/tls/x509) from sensors/mode/transport and
+#          get their own certificate folder pki/sensors/<name> (scripts/pki/pki.sh, BEFORE deploy).
 # Phase 4: sensors run sensors/sensor.sh (telemetry to ThingsBoard). Tokens: run
 #          scripts/provision_tb.sh BEFORE deploying (it writes sensors/tokens/<device>.token).
 # Phase 3: per site one VLAN switch (sw-*) and 6 sensors in VLANs 10/20/30; switch eth7 is
@@ -19,7 +21,7 @@
 # Start order: ThingsBoard FIRST (docker compose up -d in thingsboard/), then the lab,
 # then lab/attach-thingsboard.sh (address + route inside ThingsBoard), then
 # security/apply-state.sh (security measures as listed in security/state.conf).
-# Needs the local images: for i in router:1.0 switch:1.1 attacker:1.0; do
+# Needs the local images: for i in router:1.1 switch:1.1 attacker:1.1; do
 #                           docker build -t iot-lab/$i images/${i%:*}; done
 # Deploy:   containerlab deploy  -t lab/iot.clab.yml && lab/attach-thingsboard.sh && security/apply-state.sh
 # Inspect:  containerlab inspect -t lab/iot.clab.yml
@@ -35,7 +37,7 @@ topology:
 
   groups:
     router:
-      image: iot-lab/router:1.0     # FRR 10.7.1 + nftables, conntrack, ulogd: images/router/Dockerfile
+      image: iot-lab/router:1.1     # FRR 10.7.1 + nftables, conntrack, ulogd, wg: images/router/Dockerfile
       network-mode: none          # no management eth0 (Phase 3: back door closed)
     switch:
       image: iot-lab/switch:1.1     # local build: images/switch/Dockerfile
@@ -53,10 +55,10 @@ topology:
         - ../sensors/lib.awk:/sensors/lib.awk:ro
         - ../sensors/types:/sensors/types:ro
         - ../sensors/ranges.conf:/sensors/ranges.conf:ro
-      env:                          # telemetry settings (Phase 4); TLS variables come in Phase 6
+        - ../sensors/mode:/sensors/mode:ro        # transport mode plain|tls|x509 (Phase 6, git-ignored)
+      env:                          # telemetry settings (Phase 4); the port follows the mode file (Phase 6)
         INTERVAL: "5"
         MQTT_HOST: 10.100.0.10
-        MQTT_PORT: "1883"
         MQTT_KEEPALIVE: "30"
 
   nodes:
@@ -142,7 +144,7 @@ topology:
         - ../configs/switches/sw-home.conf:/config/ports.conf:ro
     # Attacker on the spare port (Phase 5): idle, no address, until a demo uses it.
     rogue-home:
-      image: iot-lab/attacker:1.0
+      image: iot-lab/attacker:1.1
       network-mode: none
       cmd: sleep infinity
       labels: { graph-level: "1", graph-icon: host }
@@ -150,27 +152,27 @@ topology:
         - ../configs/security/rogue-router/frr.conf:/config/rogue-frr.conf:ro
     home-temperature:
       group: sensor
-      binds: [ ../sensors/tokens/home-temperature.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-temperature.token:/run/secrets/token:ro, ../pki/sensors/home-temperature:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-temperature, SENSOR_TYPE: temperature, SENSOR_IP: 10.1.10.11/24, SENSOR_GW: 10.1.10.1 }   # VLAN 10 (climate)
     home-humidity:
       group: sensor
-      binds: [ ../sensors/tokens/home-humidity.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-humidity.token:/run/secrets/token:ro, ../pki/sensors/home-humidity:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-humidity, SENSOR_TYPE: humidity, SENSOR_IP: 10.1.10.12/24, SENSOR_GW: 10.1.10.1 }   # VLAN 10 (climate)
     home-front-door:
       group: sensor
-      binds: [ ../sensors/tokens/home-front-door.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-front-door.token:/run/secrets/token:ro, ../pki/sensors/home-front-door:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-front-door, SENSOR_TYPE: door, SENSOR_IP: 10.1.20.11/24, SENSOR_GW: 10.1.20.1 }   # VLAN 20 (security)
     home-garage-door:
       group: sensor
-      binds: [ ../sensors/tokens/home-garage-door.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-garage-door.token:/run/secrets/token:ro, ../pki/sensors/home-garage-door:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-garage-door, SENSOR_TYPE: door, SENSOR_IP: 10.1.20.12/24, SENSOR_GW: 10.1.20.1 }   # VLAN 20 (security)
     home-lights:
       group: sensor
-      binds: [ ../sensors/tokens/home-lights.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-lights.token:/run/secrets/token:ro, ../pki/sensors/home-lights:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-lights, SENSOR_TYPE: lights, SENSOR_IP: 10.1.30.11/24, SENSOR_GW: 10.1.30.1 }   # VLAN 30 (utilities)
     home-power-meter:
       group: sensor
-      binds: [ ../sensors/tokens/home-power-meter.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/home-power-meter.token:/run/secrets/token:ro, ../pki/sensors/home-power-meter:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: home-power-meter, SENSOR_TYPE: power-meter, SENSOR_IP: 10.1.30.12/24, SENSOR_GW: 10.1.30.1 }   # VLAN 30 (utilities)
 
     # ---- Factory site (10.2.<vlan>.0/24) ----
@@ -181,27 +183,27 @@ topology:
         - ../configs/switches/sw-factory.conf:/config/ports.conf:ro
     factory-vibration:
       group: sensor
-      binds: [ ../sensors/tokens/factory-vibration.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-vibration.token:/run/secrets/token:ro, ../pki/sensors/factory-vibration:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-vibration, SENSOR_TYPE: vibration, SENSOR_IP: 10.2.10.11/24, SENSOR_GW: 10.2.10.1 }   # VLAN 10 (machines)
     factory-motor-temp:
       group: sensor
-      binds: [ ../sensors/tokens/factory-motor-temp.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-motor-temp.token:/run/secrets/token:ro, ../pki/sensors/factory-motor-temp:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-motor-temp, SENSOR_TYPE: motor-temp, SENSOR_IP: 10.2.10.12/24, SENSOR_GW: 10.2.10.1 }   # VLAN 10 (machines)
     factory-pressure:
       group: sensor
-      binds: [ ../sensors/tokens/factory-pressure.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-pressure.token:/run/secrets/token:ro, ../pki/sensors/factory-pressure:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-pressure, SENSOR_TYPE: pressure, SENSOR_IP: 10.2.20.11/24, SENSOR_GW: 10.2.20.1 }   # VLAN 20 (process)
     factory-flow:
       group: sensor
-      binds: [ ../sensors/tokens/factory-flow.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-flow.token:/run/secrets/token:ro, ../pki/sensors/factory-flow:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-flow, SENSOR_TYPE: flow, SENSOR_IP: 10.2.20.12/24, SENSOR_GW: 10.2.20.1 }   # VLAN 20 (process)
     factory-gas-leak:
       group: sensor
-      binds: [ ../sensors/tokens/factory-gas-leak.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-gas-leak.token:/run/secrets/token:ro, ../pki/sensors/factory-gas-leak:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-gas-leak, SENSOR_TYPE: gas-leak, SENSOR_IP: 10.2.30.11/24, SENSOR_GW: 10.2.30.1 }   # VLAN 30 (safety)
     factory-smoke:
       group: sensor
-      binds: [ ../sensors/tokens/factory-smoke.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/factory-smoke.token:/run/secrets/token:ro, ../pki/sensors/factory-smoke:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: factory-smoke, SENSOR_TYPE: smoke, SENSOR_IP: 10.2.30.12/24, SENSOR_GW: 10.2.30.1 }   # VLAN 30 (safety)
 
     # ---- Farm site (10.3.<vlan>.0/24) ----
@@ -212,27 +214,27 @@ topology:
         - ../configs/switches/sw-farm.conf:/config/ports.conf:ro
     farm-moisture:
       group: sensor
-      binds: [ ../sensors/tokens/farm-moisture.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-moisture.token:/run/secrets/token:ro, ../pki/sensors/farm-moisture:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-moisture, SENSOR_TYPE: moisture, SENSOR_IP: 10.3.10.11/24, SENSOR_GW: 10.3.10.1 }   # VLAN 10 (soil)
     farm-soil-ph:
       group: sensor
-      binds: [ ../sensors/tokens/farm-soil-ph.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-soil-ph.token:/run/secrets/token:ro, ../pki/sensors/farm-soil-ph:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-soil-ph, SENSOR_TYPE: soil-ph, SENSOR_IP: 10.3.10.12/24, SENSOR_GW: 10.3.10.1 }   # VLAN 10 (soil)
     farm-humidity:
       group: sensor
-      binds: [ ../sensors/tokens/farm-humidity.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-humidity.token:/run/secrets/token:ro, ../pki/sensors/farm-humidity:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-humidity, SENSOR_TYPE: humidity, SENSOR_IP: 10.3.20.11/24, SENSOR_GW: 10.3.20.1 }   # VLAN 20 (weather)
     farm-wind-speed:
       group: sensor
-      binds: [ ../sensors/tokens/farm-wind-speed.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-wind-speed.token:/run/secrets/token:ro, ../pki/sensors/farm-wind-speed:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-wind-speed, SENSOR_TYPE: wind-speed, SENSOR_IP: 10.3.20.12/24, SENSOR_GW: 10.3.20.1 }   # VLAN 20 (weather)
     farm-tank-level:
       group: sensor
-      binds: [ ../sensors/tokens/farm-tank-level.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-tank-level.token:/run/secrets/token:ro, ../pki/sensors/farm-tank-level:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-tank-level, SENSOR_TYPE: tank-level, SENSOR_IP: 10.3.30.11/24, SENSOR_GW: 10.3.30.1 }   # VLAN 30 (irrigation)
     farm-water-flow:
       group: sensor
-      binds: [ ../sensors/tokens/farm-water-flow.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
+      binds: [ ../sensors/tokens/farm-water-flow.token:/run/secrets/token:ro, ../pki/sensors/farm-water-flow:/run/secrets/pki:ro ]   # git-ignored; scripts/provision_tb.sh
       env: { DEVICE_NAME: farm-water-flow, SENSOR_TYPE: water-flow, SENSOR_IP: 10.3.30.12/24, SENSOR_GW: 10.3.30.1 }   # VLAN 30 (irrigation)
 
   links:

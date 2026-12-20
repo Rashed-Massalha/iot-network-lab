@@ -30,8 +30,15 @@
 #   MQTT_KEEPALIVE  MQTT keepalive in seconds (default 30)
 #   TOKEN_FILE      access token file (default /run/secrets/token, bind-mounted from
 #                   sensors/tokens/<device>.token, git-ignored)
-#   TLS (Phase 6; unset now): MQTT_CAFILE, and for X.509 client auth MQTT_CERT + MQTT_KEY.
-#                   Set MQTT_PORT=8883 with them. With MQTT_CERT set the token is optional.
+#   MODE_FILE       transport mode, read before EVERY connect (Phase 6; default
+#                   /sensors/mode/transport, bind-mounted from sensors/mode/, written by
+#                   security/mqtt-tls.sh and security/x509.sh; missing file = plain):
+#                     plain  port 1883, access token
+#                     tls    port 8883, server certificate checked against the lab CA, token
+#                     x509   port 8883, lab CA + the sensor's own client certificate, no token
+#   PKI_DIR         ca.crt, client.crt, client.key (default /run/secrets/pki, bind-mounted from
+#                   pki/sensors/<device>/, git-ignored)
+#   The host name is checked against the server certificate (SAN IP 10.100.0.10): no --insecure.
 #
 # The token and TLS options go into a mosquitto_pub config file (/tmp/mqtt/mosquitto_pub,
 # mode 600) instead of the command line, so the token never shows up in `ps` (on the host,
@@ -57,6 +64,9 @@ MQTT_HOST="${MQTT_HOST:-10.100.0.10}"
 MQTT_PORT="${MQTT_PORT:-1883}"
 KEEPALIVE="${MQTT_KEEPALIVE:-30}"
 TOKEN_FILE="${TOKEN_FILE:-/run/secrets/token}"
+MODE_FILE="${MODE_FILE:-/sensors/mode/transport}"
+PKI_DIR="${PKI_DIR:-/run/secrets/pki}"
+MODE=plain
 STATE=/tmp/sensor.state
 CFG_DIR=/tmp/mqtt
 PIDFILE=/tmp/mqtt/pub.pid
@@ -69,18 +79,25 @@ log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $DEVICE: $*" >&3; }
 seed() { od -An -N4 -tu4 /dev/urandom | tr -d ' '; }
 
 # ---- mosquitto_pub options from a private config file ($XDG_CONFIG_HOME/mosquitto_pub) ----
+# Sets MODE and MQTT_PORT from the mode file and writes the options for this connect.
 write_config() {
   local token=""
+  MODE=plain; [ -r "$MODE_FILE" ] && read -r MODE < "$MODE_FILE"
+  case "$MODE" in
+    plain) MQTT_PORT=1883 ;;
+    tls|x509) MQTT_PORT=8883
+      for f in ca.crt client.crt client.key; do [ -r "$PKI_DIR/$f" ] || { WHY="$PKI_DIR/$f missing (run scripts/pki/pki.sh)"; return 1; }; done ;;
+    *) WHY="unknown mode '$MODE' in $MODE_FILE"; return 1 ;;
+  esac
   [ -r "$TOKEN_FILE" ] && token="$(tr -d ' \r\n' < "$TOKEN_FILE")"
-  if [ -z "$token" ] && [ -z "${MQTT_CERT:-}" ]; then
-    return 1
+  if [ -z "$token" ] && [ "$MODE" != x509 ]; then
+    WHY="no token in $TOKEN_FILE (run scripts/provision_tb.sh)"; return 1
   fi
   mkdir -p "$CFG_DIR"; chmod 700 "$CFG_DIR"
   ( umask 077
-    { [ -n "$token" ]              && echo "-u $token"
-      [ -n "${MQTT_CAFILE:-}" ]    && echo "--cafile $MQTT_CAFILE"
-      [ -n "${MQTT_CERT:-}" ]      && echo "--cert $MQTT_CERT"
-      [ -n "${MQTT_KEY:-}" ]       && echo "--key $MQTT_KEY"
+    { [ "$MODE" != x509 ]          && echo "-u $token"
+      [ "$MODE" != plain ]         && echo "--cafile $PKI_DIR/ca.crt"
+      [ "$MODE" = x509 ]           && echo "--cert $PKI_DIR/client.crt" && echo "--key $PKI_DIR/client.key"
       true
     } > "$CFG_DIR/mosquitto_pub" )
   export XDG_CONFIG_HOME="$CFG_DIR"
@@ -170,17 +187,16 @@ generate() {
   done
 }
 
-tls=off; [ -n "${MQTT_CAFILE:-}" ] && tls=on
-log "start: type=$TYPE interval=${INTERVAL}s broker=$MQTT_HOST:$MQTT_PORT keepalive=${KEEPALIVE}s qos=1 tls=$tls"
+log "start: type=$TYPE interval=${INTERVAL}s broker=$MQTT_HOST keepalive=${KEEPALIVE}s qos=1 mode file=$MODE_FILE"
 rm -f "$NEXTFILE"                              # uptime restarts after a reboot
 attempt=0
 while :; do
   if ! write_config; then
-    log "no token in $TOKEN_FILE (run scripts/provision_tb.sh); retry in 10s"
+    log "cannot connect: $WHY; retry in 10s"
     sleep 10; continue
   fi
   attempt=$((attempt + 1))
-  log "connect attempt $attempt to $MQTT_HOST:$MQTT_PORT"
+  log "connect attempt $attempt to $MQTT_HOST:$MQTT_PORT (mode $MODE)"
   rm -f "$PIDFILE"
   # the small sh records its PID, then becomes mosquitto_pub (exec keeps the PID)
   generate | sh -c 'echo $$ > "$0"; exec mosquitto_pub "$@"' "$PIDFILE" \
