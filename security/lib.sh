@@ -15,9 +15,13 @@ SITE_ROUTERS="r-home r-factory r-farm"
 FW_ROUTERS="$SITE_ROUTERS r-cloud"                    # stateful firewalls only here
 ALL_ROUTERS="$SITE_ROUTERS r-isp1 r-isp2 r-cloud"
 SWITCHES="sw-home sw-factory sw-farm"
-# Order matters a little: logging first, so that the rules after it are logged at once.
-MEASURES="drop-logging vlan-acl site-isolation dead-vlan mac-allowlist ospf-passive ospf-auth cloud-firewall rate-limit"
+# Order matters a little: logging first, so that the rules after it are logged at once;
+# mqtt-tls before x509 (x509 needs TLS; mqtt-tls off switches x509 off first by itself).
+NET_MEASURES="drop-logging vlan-acl site-isolation dead-vlan mac-allowlist ospf-passive ospf-auth cloud-firewall rate-limit"
+ENC_MEASURES="mqtt-tls x509 wireguard"                 # Phase 6: encryption
+MEASURES="$NET_MEASURES $ENC_MEASURES"
 LOG_FLAG=/run/iot-drop-logging
+mapfile -t SENSORS < <(awk '!/^[[:space:]]*#/ && NF {print $1}' sensors/devices.conf)
 
 c() { echo "clab-iot-$1"; }
 on_node() { local n=$1; shift; docker exec "$(c "$n")" "$@"; }
@@ -114,3 +118,85 @@ _state() { if "$_is_on" "$1"; then echo "$1 on"; else echo "$1 off"; fi; }
 
 # state.conf: "<measure> on|off" per line
 wanted() { awk -v m="$1" '$1 == m {print $2}' "$STATE_CONF"; }
+
+# ---- Phase 6: sensor transport mode -------------------------------------------------
+# sensors/mode/transport (bind-mounted into every sensor at /sensors/mode/transport) holds
+# plain, tls or x509. Sensors read it before every connect. Missing file = plain.
+MODE_FILE=sensors/mode/transport
+mode_now()  { local m=""; [[ -r $MODE_FILE ]] && read -r m < "$MODE_FILE"; echo "${m:-plain}"; }
+mqtt_port() { case "$(mode_now)" in tls|x509) echo 8883;; *) echo 1883;; esac; }
+set_mode()  { mkdir -p "${MODE_FILE%/*}"; printf '%s\n' "$1" > "$MODE_FILE.new" && mv "$MODE_FILE.new" "$MODE_FILE"; }
+
+# Reconnect every sensor once, through its own restart loop (random 2-5 s delay):
+#   snapshot_pubs        remember each sensor's current mosquitto_pub PID
+#   ... change the mode file / ThingsBoard credentials ...
+#   restart_pubs         stop each remembered mosquitto_pub that is still running. A sensor
+#                        that has already reconnected by itself is left alone (one reconnect).
+pub_pid_of() { docker exec "$(c "$1")" sh -c 'cat /tmp/mqtt/pub.pid 2>/dev/null' 2>/dev/null; }
+_snap_one()  { pub_pid_of "$1" > "$SNAP_DIR/$1"; }
+snapshot_pubs() { SNAP_DIR="$(mktemp -d)"; parallel _snap_one "${SENSORS[@]}" >/dev/null; }
+_restart_one() {
+  local old; old="$(cat "$SNAP_DIR/$1" 2>/dev/null)"; [[ -n "$old" ]] || return 0
+  docker exec "$(c "$1")" sh -c "[ \"\$(cat /tmp/mqtt/pub.pid 2>/dev/null)\" = '$old' ] && kill $old" >/dev/null 2>&1; return 0
+}
+restart_pubs() { parallel _restart_one "${SENSORS[@]}" >/dev/null; rm -rf "$SNAP_DIR"; }
+
+# ThingsBoard REST for the toggles (needs load_env): tb_api METHOD PATH [JSON body on stdin]
+tb_api() {
+  [[ -n "${TB_JWT:-}" ]] || TB_JWT="$(tb_login)" || return 1
+  if [[ $1 == GET ]]; then curl -fsS "$TB_URL$2" -H "X-Authorization: Bearer $TB_JWT"
+  else curl -fsS -X "$1" "$TB_URL$2" -H "X-Authorization: Bearer $TB_JWT" -H 'Content-Type: application/json' -d @-; fi
+}
+tb_device_id() { tb_api GET "/api/tenant/devices?deviceName=$1" | jq -er .id.id; }
+
+# ---- Phase 6: helpers for demos and tests --------------------------------------------
+ATTACKER_IMG=iot-lab/attacker:1.1
+
+# mqtt_try NODE PORT AUTH [CLIENT_ID] [TOPIC] [MESSAGE]
+#   One MQTT publish (QoS 1) to ThingsBoard from NODE's network (attacker image), as an attacker
+#   or a test would do it. Exit 0 = connection accepted AND message acknowledged. Prints
+#   mosquitto_pub's error message. The token never appears on a command line.
+#   AUTH  token:FILE   access token read from FILE (on 8883 also checks the server certificate)
+#         cert:DIR     client certificate DIR/client.crt + DIR/client.key, server check DIR/ca.crt
+#         none:DIR     TLS with only DIR/ca.crt: no client certificate, no token
+mqtt_try() {
+  local node=$1 port=$2 auth=$3 id=${4:-probe-$RANDOM} topic=${5:-v1/devices/me/attributes} msg=${6:-'{"probe":1}'}
+  local kind=${auth%%:*} arg=${auth#*:} opts="" mnt=()
+  case $kind in
+    token) opts="-u $(tr -d ' \r\n' < "$arg")"
+           [[ $port == 8883 ]] && { mnt=(-v "$PROJECT_DIR/pki/public:/c:ro"); opts+=$'\n--cafile /c/ca.crt'; } ;;
+    cert)  mnt=(-v "$(realpath "$arg"):/c:ro"); opts=$'--cafile /c/ca.crt\n--cert /c/client.crt\n--key /c/client.key' ;;
+    none)  mnt=(-v "$(realpath "$arg"):/c:ro"); opts="--cafile /c/ca.crt" ;;
+    *) echo "mqtt_try: unknown AUTH $auth" >&2; return 2 ;;
+  esac
+  printf '%s\n' "$opts" | timeout 40 docker run --rm -i --network "container:$(c "$node")" "${mnt[@]}" "$ATTACKER_IMG" sh -c \
+    "umask 077; mkdir -p /tmp/o; cat > /tmp/o/mosquitto_pub; XDG_CONFIG_HOME=/tmp/o timeout 25 mosquitto_pub -h 10.100.0.10 -p $port -i '$id' -q 1 -t '$topic' -m '$msg' 2>&1"
+}
+
+# reconnect_sensor DEVICE: stop its mosquitto_pub now; it reconnects after its random delay
+reconnect_sensor() { docker exec "$(c "$1")" sh -c 'p=$(cat /tmp/mqtt/pub.pid 2>/dev/null); [ -n "$p" ] && kill $p' >/dev/null 2>&1; }
+
+# rotate_token DEVICE: new random access token in ThingsBoard and in sensors/tokens/<device>.token
+# (written in place: the sensor's bind mount sees it), then the sensor reconnects. Needs
+# load_env and ACCESS_TOKEN credentials (x509 off). The token is never printed.
+rotate_token() {
+  local d=$1 f="sensors/tokens/$1.token" id new
+  id="$(tb_device_id "$d")" || return 1
+  new="$(openssl rand -hex 10)"
+  tb_api GET "/api/device/$id/credentials" | jq -e '.credentialsType == "ACCESS_TOKEN"' >/dev/null \
+    || { echo "rotate_token: $d does not use an access token (x509 on?)" >&2; return 1; }
+  tb_api GET "/api/device/$id/credentials" | NEW_TOKEN="$new" jq '.credentialsId = env.NEW_TOKEN' \
+    | tb_api POST /api/device/credentials | jq -e '.credentialsType == "ACCESS_TOKEN"' >/dev/null || return 1
+  ( umask 077; printf '%s\n' "$new" > "$f" ); unset new
+  reconnect_sensor "$d"
+}
+
+# pcap_start NODE IF FILTER FILE / pcap_stop: tcpdump -w into FILE (demos/captures/ is
+# git-ignored; files mode 600, because a capture of plain MQTT contains access tokens)
+pcap_start() {
+  docker rm -f demo-pcap >/dev/null 2>&1; mkdir -p "$(dirname "$4")"; chmod 700 "$(dirname "$4")"
+  ( umask 077; exec timeout 120 docker run --rm --name demo-pcap --network "container:$(c "$1")" "$ATTACKER_IMG" \
+      tcpdump -i "$2" -nn -U -w - "$3" > "$4" 2>/dev/null ) &
+  PCAP_PID=$!; sleep 2
+}
+pcap_stop() { docker stop -t 2 demo-pcap >/dev/null 2>&1; wait "$PCAP_PID" 2>/dev/null; return 0; }

@@ -1,6 +1,11 @@
-# r-cloud: names used by the cloud edge rules (cloud-firewall.nft, rate-limit.nft).
-define ISP_IFS = { "eth1", "eth2" }
+# r-cloud: names used by the cloud edge rules (cloud-firewall.nft, rate-limit.nft, mqtt-tls.nft,
+# wireguard.nft).
+# ISP_IFS: where site traffic arrives: the two ISP links and wg0, the WireGuard tunnels of
+# Phase 6 (the name matches nothing while wireguard is off)
+define ISP_IFS = { "eth1", "eth2", "wg0" }
 define CLOUD_IF = "eth3"
 define SITES = { 10.1.0.0/16, 10.2.0.0/16, 10.3.0.0/16 }
 define TB = 10.100.0.10
 define MQTT_PORTS = { 1883, 8883 }
+define WG_PEERS = { 10.255.0.1, 10.255.0.2, 10.255.0.3 }   # wireguard: site router loopbacks
+define WG_SELF = 10.255.0.21

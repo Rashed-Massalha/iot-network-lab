@@ -1,0 +1,12 @@
+# mqtt-tls (r-cloud, Phase 6): while the sensors use MQTT over TLS (8883), plain MQTT (1883)
+# from the site subnets is dropped, so no device can fall back to sending in clear text.
+# 8883 is allowed by cloud-firewall.nft. Loaded and removed by security/mqtt-tls.sh.
+table inet iot_mqtt_tls {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ip saddr $SITES ip daddr $TB tcp dport 1883 goto drop_plain
+  }
+
+  chain drop_plain { jump log_plain; counter drop; }
+  chain log_plain  { }
+}

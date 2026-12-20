@@ -4,7 +4,11 @@
 # Usage: security/apply-state.sh [--check]     (--check only compares, changes nothing)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 rc=0
-for m in $MEASURES; do
+order="$MEASURES"
+# measures that must go off are switched off first, in reverse order (x509 before mqtt-tls)
+[[ "${1:-}" == --check ]] || order="$(for m in $(tr ' ' '\n' <<<"$MEASURES" | tac); do [[ "$(wanted "$m")" == off ]] && echo "$m"; done | xargs) \
+$(for m in $MEASURES; do [[ "$(wanted "$m")" == off ]] || echo "$m"; done | xargs)"
+for m in $order; do
   w="$(wanted "$m")"
   [[ $w == on || $w == off ]] || { echo "ERROR: $STATE_CONF has no 'on' or 'off' for $m" >&2; rc=1; continue; }
   if [[ "${1:-}" == --check ]]; then
