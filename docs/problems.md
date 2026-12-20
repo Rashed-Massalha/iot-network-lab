@@ -4,12 +4,12 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
-## [2026-12-20] F2: Home reroutes through the Factory site router, not over the L5 backup (OPEN)
+## [2026-12-20] F2: Home rerouted through the Factory site router, not over the L5 backup (FIXED)
 
-**Symptoms:** `tests/phase1.sh` test 6. With L6 (r-isp1 – r-cloud) down, traceroute from r-home's loopback to r-cloud's loopback shows `10.0.0.2 10.0.0.5 10.0.0.10 10.255.0.21` (r-isp1 → **r-factory** → r-isp2 → r-cloud) instead of the planned `10.0.0.2 10.0.0.18 10.255.0.21` (r-isp1 → L5 backup → r-isp2 → r-cloud). Same in "link down" and "silent" mode. Connectivity itself survives (outage 0.2 s / 3.6 s).
-**Cause:** Design, not configuration. Factory is dual-homed, so OSPF sees it as a path between the two ISPs. From r-isp1 to r-isp2: via r-factory = L2 (10) + L3 (20) = **30**; via the backup link L5 = **100**. OSPF always takes the cheapest path, so Home's traffic transits the Factory site. Full path costs: via Factory 10+10+20+10 = 50, via L5 10+100+10 = 120.
-**Fix:** Not applied — needs a design decision (see `docs/phases/phase-01-core-network.md`, open issues). Candidate: lower the L5 cost below 30 (for example 25), so the backup link is cheaper than transiting Factory but still more expensive than every normal path.
-**Verification (once fixed):** `tests/phase1.sh` test 6 shows `10.0.0.2 10.0.0.18 10.255.0.21` during the failure.
+**Symptoms:** `tests/phase1.sh` test 6. With L6 (r-isp1 – r-cloud) down, traceroute from r-home's loopback to r-cloud's loopback showed `10.0.0.2 10.0.0.5 10.0.0.10 10.255.0.21` (r-isp1 → **r-factory** → r-isp2 → r-cloud) instead of the planned `10.0.0.2 10.0.0.18 10.255.0.21` (over the L5 backup). Same in "link down" and "silent" mode. Connectivity itself survived.
+**Cause:** Design, not configuration. Factory is dual-homed, so OSPF sees it as a path between the two ISPs: r-isp1 → r-factory → r-isp2 = L2 (10) + L3 (20) = **30**, cheaper than the backup link L5 = **100**. Full paths: via Factory 10+10+20+10 = 50, via L5 10+100+10 = 120. A customer site became transit for other sites (and from Phase 5 that traffic would hit Factory's firewall).
+**Fix:** Decided with the user: L5 cost 100 → **25** (`ip ospf cost 25` on eth3 in `configs/frr/r-isp1/frr.conf` and `configs/frr/r-isp2/frr.conf`; `docs/design.md` updated). Backup path now 10+25+10 = 45 < 50; every normal path still wins over L5 (for example ISP 1 → cloud: 10 vs 35).
+**Verification:** redeployed the lab, `docker exec clab-iot-r-isp1 vtysh -c "show ip ospf interface eth3"` shows `Cost: 25`; `tests/run_all.sh` → Phase 1 28/28, F2 path `10.0.0.2 10.0.0.18 10.255.0.21`. Manual check: with L7 down Farm also uses L5 (`10.0.0.14 10.0.0.17 10.255.0.21`).
 
 ## [2026-12-20] Phase 1 test checked the restored path too early (FIXED)
 

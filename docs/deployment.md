@@ -253,4 +253,32 @@ cd ~/iot-network-lab
 tests/run_all.sh          # every suite in order: base, phase0, phase1, ... with a summary
 tests/base.sh             # telemetry test + containerlab smoke test
 tests/phase0.sh           # layout, docs, ThingsBoard passwords, pinned images, no secrets in git
+tests/phase1.sh           # core network: OSPF, reachability, paths, F1/F2 failover (~3 min; lab must be up)
 ```
+
+## 10. Core routed network (Phase 1)
+
+Six FRR routers and seven links, OSPF area 0. Configs live in `configs/frr/<router>/`
+(`frr.conf`, `daemons` with `ospfd=yes`, `vtysh.conf`) and are bind-mounted by
+`lab/iot.clab.yml`. Addressing and costs: `docs/design.md` (note: L5 cost is 25).
+
+```bash
+cd ~/iot-network-lab
+docker pull quay.io/frrouting/frr:10.7.1
+containerlab deploy -t lab/iot.clab.yml            # containers clab-iot-r-home ... clab-iot-r-cloud
+sleep 10
+docker exec clab-iot-r-isp1 vtysh -c "show ip ospf neighbor"   # 4 x Full/-
+tests/phase1.sh                                    # expect "Phase 1: 28 passed, 0 failed"
+```
+
+After editing a router's `frr.conf`, redeploy the lab (simplest and repeatable):
+
+```bash
+containerlab destroy -t lab/iot.clab.yml --cleanup && containerlab deploy -t lab/iot.clab.yml
+```
+
+After a VM reboot Docker restarts the router containers (`restart=always`), but the
+veth links between them are gone, so OSPF has no neighbours. Recreate the lab:
+`containerlab deploy -t lab/iot.clab.yml --reconfigure` (then `tests/phase1.sh`).
+Viewing the topology graph safely (localhost + SSH tunnel, never `0.0.0.0:50080`):
+see `lab/README.md`.

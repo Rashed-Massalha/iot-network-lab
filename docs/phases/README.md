@@ -6,7 +6,7 @@ results, self-check commands, undo steps and open issues. Full design: `../desig
 | # | Phase | Status | Date | Summary |
 |---|---|---|---|---|
 | 0 | [Prep](phase-00-prep.md) | done | 2026-12-20 | Folder layout, design doc, ThingsBoard guide, images pinned (FRR 10.7.1), demo passwords replaced, resource baseline. |
-| 1 | [Core network](phase-01-core-network.md) | in progress | 2026-12-20 | 6 FRR routers, 7 links, OSPF area 0 with fast timers; failover tests. |
+| 1 | [Core network](phase-01-core-network.md) | done | 2026-12-20 | 6 FRR routers, 7 links, OSPF area 0 (1 s / 4 s); failover 0.2 s (link down) / 3.4 s (silent). L5 cost changed 100 → 25. |
 | 2 | Cloud attachment | not started | | ThingsBoard inside the lab behind r-cloud. |
 | 3 | Sites | not started | | Switches, VLANs, 18 sensor containers. |
 | 4 | Sensors sending data | not started | | Persistent MQTT, devices and dashboards, failover tests. |

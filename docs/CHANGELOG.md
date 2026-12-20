@@ -2,6 +2,33 @@
 
 Newest entry first.
 
+## [2026-12-20 16:20] Phase 1 done: core routed network (L5 cost 25)
+
+**Summary:** Finished Phase 1. After the F2 finding the user chose to lower the L5 backup cost from 100 to 25, so Home (and Farm) fail over across the ISP backup link instead of transiting the Factory site router. All suites pass; failover takes 0.2 s when a link goes down and 3.4 s when it fails silently. Details: `docs/phases/phase-01-core-network.md`.
+
+**Files added / modified / deleted:**
+- Modified `configs/frr/r-isp1/frr.conf`, `configs/frr/r-isp2/frr.conf` — L5 (eth3) cost 100 → 25.
+- Modified `docs/design.md` — L5 cost 25 and why; `lab/iot.clab.yml` — comment.
+- Added `lab/README.md` — labelled Mermaid topology, lab commands, safe ways to view the graph.
+- Added `docs/phases/phase-01-core-network.md`; modified `docs/phases/README.md` (Phase 1 done), `docs/deployment.md` (section 10), `docs/problems.md` (F2 fixed).
+
+**Commands run on the server:**
+```bash
+containerlab destroy -t lab/iot.clab.yml --cleanup && containerlab deploy -t lab/iot.clab.yml
+docker exec clab-iot-r-isp1 vtysh -c "show ip ospf interface eth3"     # Cost: 25
+tests/run_all.sh                                                    # base 4/4, phase0 28/28, phase1 28/28
+docker exec clab-iot-r-isp2 ip link set eth4 down; docker exec clab-iot-r-farm traceroute -n -s 10.255.0.3 10.255.0.21; docker exec clab-iot-r-isp2 ip link set eth4 up
+containerlab graph -t lab/iot.clab.yml --mermaid
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && tests/run_all.sh
+docker exec clab-iot-r-isp1 ip link set eth4 down && sleep 2 && docker exec clab-iot-r-home traceroute -n -s 10.255.0.1 10.255.0.21; docker exec clab-iot-r-isp1 ip link set eth4 up
+```
+
+**Notes / open issues:** FRR image lacks iptables/nft/conntrack (Phase 5). r-cloud eth3 reserved for Phase 2. Lab links do not survive a VM reboot (redeploy with `--reconfigure`).
+
 ## [2026-12-20 16:05] Phase 1 (in progress): core routers, OSPF, tests — F2 blocked on a design decision
 
 **Summary:** Built the core routed network exactly as designed: 6 FRR 10.7.1 routers, 7 point-to-point links, OSPF area 0 with 1 s / 4 s timers and the planned costs. All tests pass except F2: when L6 fails, OSPF reroutes Home through the dual-homed Factory router (cost 50) instead of the L5 backup (cost 120). Stopped for a decision instead of changing the costs.
