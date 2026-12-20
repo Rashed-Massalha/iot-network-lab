@@ -98,5 +98,11 @@ turn_off() {
   frr_src "$r" no
   ! nft_is_on "$r" || nft_off "$r"
 }
+# For "off", any trace of the tunnel counts as on, so that "off" always cleans up completely.
+has_any() {
+  sh_node "$1" "ip link show wg0 >/dev/null 2>&1 || ip rule show pref $PREF | grep -q . || ip route show table $RT 2>/dev/null | grep -q ." 2>/dev/null \
+    || nft_is_on "$1" || on_node "$1" vtysh -c 'show running-config' | grep -q 'WG-SRC'
+}
 [[ $1 == on ]] && keys
-run_toggle "$1" is_on turn_on turn_off $FW_ROUTERS
+if [[ $1 == off ]]; then run_toggle off has_any turn_on turn_off $FW_ROUTERS
+else run_toggle "$1" is_on turn_on turn_off $FW_ROUTERS; fi
