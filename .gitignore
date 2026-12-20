@@ -21,8 +21,8 @@ sensors/tokens/
 
 # Phase 6: private keys, certificates, WireGuard keys, sensor mode, packet captures.
 # Everything below is created by scripts; none of it may ever be committed.
-pki/
-secrets/
+/pki/
+/secrets/
 sensors/mode/
 demos/captures/
 *.pcap
