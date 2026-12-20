@@ -11,9 +11,16 @@
 # after the broker is reachable again, without the random delay, so all sensors would
 # reconnect in lock-step (Phase 4 finding, F4). Therefore the generator watches the TCP
 # connection: when an established connection is gone, it stops mosquitto_pub, and every
-# reconnect goes through the random 2-5 s delay of the outer loop. Queued QoS 1 messages of
-# the dead connection are dropped with it (with server-side timestamps they would mostly
-# be overwritten anyway, see docs/problems.md).
+# reconnect goes through the random 2-5 s delay of the outer loop.
+#
+# Timestamps and backlog: every message carries the time it was MEASURED,
+#     {"ts": <ms since 1970>, "values": {...}}
+# so a reading that arrives late is stored at the right time. Each reading is also kept in
+# a backlog file; a new mosquitto_pub first resends the backlog. Resending is harmless:
+# ThingsBoard keeps one value per key and timestamp, so a duplicate overwrites itself.
+# The backlog is cut to its last 12 readings once the connection has been healthy for
+# 60 s, then every 30 s (same TCP connection, nothing unacknowledged in its send queue); it holds at most
+# 720 readings (1 hour at 5 s). Readings continue on schedule while disconnected.
 #
 # Environment (set in lab/iot.clab.yml; nothing secret there):
 #   DEVICE_NAME     ThingsBoard device name (= node name), e.g. home-temperature
@@ -31,13 +38,13 @@
 # `ps` lists every container process with its arguments).
 #
 # Demo hooks (docker exec clab-iot-<device> ...):
-#   /tmp/inject.json  the next message sends this file's content instead of a reading,
+#   /tmp/inject.json  the next reading is this file's content (e.g. {"temperature": 35}),
 #                     then the file is deleted            (anomaly demos, Phase 7)
 #   /tmp/pause        nothing is sent while it exists; the connection stays open
 #                                                          (inactivity tests)
 # Log lines (docker logs) are timestamped. The failover tests count
 #   "connect attempt"       a new mosquitto_pub process (outer loop)
-#   "MQTT connection up"    a new TCP connection to the broker (checked once per reading)
+#   "MQTT connection up"    a new TCP connection to the broker
 #   "MQTT connection lost"  the established connection is gone; mosquitto_pub is stopped
 set -u
 exec 3>&1                                     # fd 3 = container log, also inside the pipe
@@ -53,6 +60,10 @@ TOKEN_FILE="${TOKEN_FILE:-/run/secrets/token}"
 STATE=/tmp/sensor.state
 CFG_DIR=/tmp/mqtt
 PIDFILE=/tmp/mqtt/pub.pid
+BACKLOG=/tmp/sensor.backlog                   # readings not yet known to be stored
+NEXTFILE=/tmp/sensor.next                     # uptime (s) at which the next reading is due
+KEEP=12                                       # readings kept when the backlog is trimmed
+MAXLOG=720                                    # upper limit of the backlog
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $DEVICE: $*" >&3; }
 seed() { od -An -N4 -tu4 /dev/urandom | tr -d ' '; }
@@ -84,56 +95,84 @@ pub_gone() {  # true once mosquitto_pub has exited (unknown PID = still starting
 
 # ---- log a new broker connection; stop mosquitto_pub when the connection is lost.
 #      Keeps the current connection if a second, short-lived one exists (e.g. a test's
-#      own mosquitto_pub in this container). ----
-CONN=""
+#      own mosquitto_pub in this container). Sets SENDQ = bytes not yet acknowledged. ----
+CONN=""; SENDQ=0; REPLAY=0
 conn_watch() {
-  local cur
-  cur="$(netstat -tn 2>/dev/null | awk -v p=":$MQTT_PORT\$" -v c="$CONN" '
-           $6 == "ESTABLISHED" && $5 ~ p { if ($4 == c) keep = 1; if (first == "") first = $4 }
-           END { print (keep ? c : first) }')"
+  local cur out
+  out="$(netstat -tn 2>/dev/null | awk -v p=":$MQTT_PORT\$" -v c="$CONN" '
+           $6 == "ESTABLISHED" && $5 ~ p { if ($4 == c) { keep = 1; kq = $3 }
+                                           if (first == "") { first = $4; fq = $3 } }
+           END { if (keep) print c, kq; else if (first != "") print first, fq }')"
+  cur="${out%% *}"; SENDQ="${out##* }"
   [ "$cur" = "$CONN" ] && return 0
   if [ -n "$cur" ]; then
-    log "MQTT connection up: $cur -> $MQTT_HOST:$MQTT_PORT"
+    log "MQTT connection up: $cur -> $MQTT_HOST:$MQTT_PORT (backlog resent: $REPLAY readings)"
   else
     log "MQTT connection lost; stopping mosquitto_pub (restart loop reconnects after a random delay)"
     kill "$(pub_pid)" 2>/dev/null
   fi
-  CONN="$cur"
+  CONN="$cur"; HEALTHY=0
 }
 
-# ---- sleep N whole seconds; leave the generator early once mosquitto_pub has exited ----
-wait_s() {
-  local i=0
-  while [ "$i" -lt "$1" ]; do
-    sleep 1; i=$((i + 1))
-    pub_gone && exit 0
-  done
+# ---- schedule: one reading every INTERVAL s, also while disconnected (no drift) ----
+due() {  # true when a reading is due; then plans the next one
+  local up next=0
+  read -r up _ < /proc/uptime; up="${up%.*}"
+  [ -r "$NEXTFILE" ] && read -r next < "$NEXTFILE"
+  [ "$up" -ge "$next" ] || return 1
+  next=$((next + INTERVAL)); [ "$next" -gt "$up" ] || next=$((up + INTERVAL))
+  echo "$next" > "$NEXTFILE"
 }
 
-# ---- one reading per INTERVAL to stdout (the pipe into mosquitto_pub) ----
+# ---- take one reading: MSG = {"ts":...,"values":{...}}, also appended to the backlog ----
+MSG=""
+take_reading() {
+  local now out values
+  MSG=""
+  [ -f /tmp/pause ] && return 1
+  now="$(date +%s)"
+  if [ -f /tmp/inject.json ]; then
+    values="$(tr -d '\r\n' < /tmp/inject.json)"; rm -f /tmp/inject.json
+    log "inject: sending /tmp/inject.json once: $values"
+  else
+    out="$(awk -v seed="$(seed)" -v state="$(cat "$STATE" 2>/dev/null)" -v dev="$DEVICE" \
+             -v dt="$INTERVAL" -v now="$now" -v ranges="$DIR/ranges.conf" \
+             -f "$DIR/lib.awk" -f "$DIR/types/$TYPE.awk")" \
+      || { log "generator error (type $TYPE)"; return 1; }
+    printf '%s' "${out%%|*}" > "$STATE"
+    values="${out#*|}"
+  fi
+  MSG="{\"ts\":${now}000,\"values\":$values}"
+  echo "$MSG" >> "$BACKLOG"
+}
+
+trim_backlog() {  # N: keep the last N readings
+  [ -f "$BACKLOG" ] || return 0
+  tail -n "$1" "$BACKLOG" > "$BACKLOG.new" && mv "$BACKLOG.new" "$BACKLOG"
+}
+
+# ---- everything mosquitto_pub sends: first the backlog, then one reading per INTERVAL ----
 generate() {
-  local out msg
+  HEALTHY=0
+  trim_backlog "$MAXLOG"
+  if [ -s "$BACKLOG" ]; then REPLAY="$(wc -l < "$BACKLOG")"; cat "$BACKLOG" 2>/dev/null; fi
   while :; do
-    conn_watch
-    if [ -f /tmp/pause ]; then wait_s 1; continue; fi
-    if [ -f /tmp/inject.json ]; then
-      msg="$(tr -d '\r\n' < /tmp/inject.json)"; rm -f /tmp/inject.json
-      log "inject: sending /tmp/inject.json once: $msg"
-    else
-      out="$(awk -v seed="$(seed)" -v state="$(cat "$STATE" 2>/dev/null)" -v dev="$DEVICE" \
-               -v dt="$INTERVAL" -v now="$(date +%s)" -v ranges="$DIR/ranges.conf" \
-               -f "$DIR/lib.awk" -f "$DIR/types/$TYPE.awk")" \
-        || { log "generator error (type $TYPE)"; wait_s "$INTERVAL"; continue; }
-      printf '%s' "${out%%|*}" > "$STATE"
-      msg="${out#*|}"
+    pub_gone && exit 0
+    if due; then
+      conn_watch
+      if [ -n "$CONN" ] && [ "$SENDQ" = 0 ]; then HEALTHY=$((HEALTHY + INTERVAL)); else HEALTHY=0; fi
+      if [ "$HEALTHY" -ge 60 ]; then trim_backlog "$KEEP"; HEALTHY=30; fi
+      take_reading && printf '%s\n' "$MSG"     # dies here (SIGPIPE) if mosquitto_pub has gone
+    elif [ -z "$CONN" ]; then
+      conn_watch                               # still connecting: look every second
     fi
-    printf '%s\n' "$msg"                       # dies here (SIGPIPE) once mosquitto_pub has gone
-    wait_s "$INTERVAL"
+    sleep 1
   done
 }
 
 tls=off; [ -n "${MQTT_CAFILE:-}" ] && tls=on
 log "start: type=$TYPE interval=${INTERVAL}s broker=$MQTT_HOST:$MQTT_PORT keepalive=${KEEPALIVE}s qos=1 tls=$tls"
+rm -f "$NEXTFILE"                              # uptime restarts after a reboot
 attempt=0
 while :; do
   if ! write_config; then
@@ -150,5 +189,8 @@ while :; do
   rc=$?
   delay="$(awk -v s="$(seed)" 'BEGIN { srand(s); printf "%.1f", 2 + rand() * 3 }')"
   log "mosquitto_pub exited with code $rc; retry in ${delay}s"
-  sleep "$delay"
+  # wait, but keep measuring on schedule (the reading goes into the backlog)
+  i=0
+  while [ "$i" -lt "${delay%.*}" ]; do due && take_reading; sleep 1; i=$((i + 1)); done
+  sleep "0.${delay#*.}"
 done
