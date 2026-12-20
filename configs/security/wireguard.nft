@@ -1,0 +1,14 @@
+# wireguard (r-home, r-factory, r-farm, r-cloud, Phase 6): WireGuard's UDP port 51820 only
+# between the router loopbacks: on r-cloud only from the three site router loopbacks, on a site
+# router only from r-cloud's loopback, and only to this router's own loopback.
+# Loaded and removed by security/wireguard.sh (which also builds the tunnels).
+table inet iot_wireguard {
+  chain input {
+    type filter hook input priority filter; policy accept;
+    udp dport 51820 ip saddr != $WG_PEERS goto drop_wg
+    udp dport 51820 ip daddr != $WG_SELF goto drop_wg
+  }
+
+  chain drop_wg { jump log_wg; counter drop; }
+  chain log_wg  { }
+}

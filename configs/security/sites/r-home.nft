@@ -8,3 +8,5 @@ define V30_IF = "eth2.30"
 define V30_NET = 10.1.30.0/24
 define VLAN_IFS = { "eth2.10", "eth2.20", "eth2.30" }
 define OTHER_SITES = { 10.2.0.0/16, 10.3.0.0/16 }
+define WG_PEERS = { 10.255.0.21 }                      # wireguard: r-cloud's loopback
+define WG_SELF = 10.255.0.1
