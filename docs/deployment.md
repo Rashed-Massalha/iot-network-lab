@@ -1,0 +1,190 @@
+# Deployment guide — IoT network lab
+
+Every step needed to rebuild the server from a fresh Ubuntu Server 24.04 install,
+as exact, repeatable commands. Placeholders: `<VM_IP>` (server address),
+`<VM_USER>` (Linux user), `<ACCESS_TOKEN>` (ThingsBoard device token).
+Real passwords, tokens and IPs are never written here; they live only in `.env`
+on the server (git-ignored).
+
+---
+
+## VM specs and installed software
+
+Recorded on 2026-12-20 (Task 1).
+
+| Item | Value |
+|---|---|
+| Host | Home PC, VM under KVM (libvirt), hostname `cloud-project-vm` |
+| OS | Ubuntu 24.04.5 LTS (Noble) |
+| Kernel | 6.8.0-155-generic |
+| CPU | 2 vCPU — AMD Ryzen 5 3500 6-Core Processor (AMD-V, KVM full virtualization) |
+| RAM | 3.8 GiB, no swap |
+| Disk | 48 GB root (`/dev/vda1`), ~42 GB free after this setup |
+| Network | `enp6s0` on the libvirt default NAT network; remote access via Tailscale (`tailscale0`) |
+| Remote access | OpenSSH (key-based login) over Tailscale 1.106.4 |
+| Docker Engine | 29.10.2 (Docker's official apt repo) |
+| Docker Compose | v5.8.1 (plugin) |
+| containerlab | 0.83.0 (commit fb20edd45) |
+| git | 2.43.0 |
+| ThingsBoard CE | `thingsboard/tb-node:4.3.1.9` (OpenJDK 25.0.5.1 inside the image) |
+| PostgreSQL | `postgres:18` (server 18.7) |
+| MQTT test client | `eclipse-mosquitto:2` (mosquitto_pub) |
+| Lab test image | `alpine:3.22` |
+
+Commands used to collect these:
+
+```bash
+lsb_release -ds; uname -r
+nproc; lscpu | grep -E "Model name|Hypervisor|Virtualization"
+free -h; df -h /
+docker version; docker compose version; containerlab version; git --version
+```
+
+---
+
+## 1. Remote access (SSH key over Tailscale)
+
+The VM runs at home; it is reached over Tailscale. On your PC, install Tailscale,
+log in with the same account as the VM, then check:
+
+```bash
+tailscale ping <VM_IP>
+```
+
+Install your SSH public key on the VM once (asks for the VM password one time):
+
+```bash
+ssh-keygen -t ed25519                     # on your PC, if you have no key yet
+ssh <VM_USER>@<VM_IP> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '<YOUR_PUBLIC_KEY>' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+ssh <VM_USER>@<VM_IP> hostname           # must work without a password prompt
+```
+
+## 2. Get the project
+
+```bash
+git clone <REPO_URL> ~/iot-network-lab    # or copy the folder to ~/iot-network-lab
+cd ~/iot-network-lab
+```
+
+## 3. Install Docker, Docker Compose and containerlab (needs sudo)
+
+`scripts/install_base.sh` does all of it: Docker's official GPG-signed apt repo,
+containerlab's GitHub release `.deb` (checked against the release `checksums.txt`),
+and it adds the user to the `docker` and `clab_admins` groups so neither tool needs sudo.
+
+```bash
+sudo bash ~/iot-network-lab/scripts/install_base.sh
+exit                                      # log out and SSH in again so the new groups apply
+```
+
+What the script runs, for reference:
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl jq
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" | sudo tee /etc/apt/sources.list.d/docker.list
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+V=0.83.0
+curl -fsSLO https://github.com/srl-labs/containerlab/releases/download/v$V/containerlab_${V}_linux_amd64.deb
+curl -fsSLO https://github.com/srl-labs/containerlab/releases/download/v$V/checksums.txt
+grep " containerlab_${V}_linux_amd64.deb$" checksums.txt | sha256sum -c -
+sudo apt-get install -y ./containerlab_${V}_linux_amd64.deb
+sudo usermod -aG docker,clab_admins $USER
+```
+
+Verify (after logging in again):
+
+```bash
+id                                        # must list docker and clab_admins
+docker run --rm hello-world               # works without sudo
+docker compose version
+containerlab version
+```
+
+## 4. Create the secrets file `.env`
+
+```bash
+cd ~/iot-network-lab
+umask 077
+cp .env.example .env
+PW=$(openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-32)
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$PW|" .env; unset PW
+sed -i "s|^TB_TENANT_PASSWORD=.*|TB_TENANT_PASSWORD=<TENANT_PASSWORD>|" .env   # "tenant" until you change it in the UI
+chmod 600 .env
+ln -sfn ../.env thingsboard/.env          # docker compose reads thingsboard/.env
+git status --short                        # .env must NOT appear
+```
+
+## 5. Install and start ThingsBoard CE
+
+`thingsboard/docker-compose.yml`: postgres:18 (volume `tb-postgres-data`, no published
+ports, `pg_isready` healthcheck) and `thingsboard/tb-node:4.3.1.9`.
+Published ports: only `8080` (web UI / REST) and `127.0.0.1:1883` (MQTT, VM-local only).
+7070, 8883 and the CoAP/LwM2M UDP ports are deliberately **not** published.
+
+> Docker-published ports bypass ufw. Port 8080 is reachable by anything that can
+> reach the VM (libvirt host, Tailscale peers). Do not add more `ports:` entries.
+
+```bash
+cd ~/iot-network-lab/thingsboard
+docker compose config --quiet             # validates the file and that POSTGRES_PASSWORD is set
+docker compose pull
+# One-time database initialisation with demo data (takes ~1-2 min):
+docker compose run --rm -e INSTALL_TB=true -e LOAD_DEMO=true thingsboard-ce
+# Start:
+docker compose up -d
+docker compose logs -f thingsboard-ce     # wait for "Started ThingsboardServerApplication", then Ctrl-C
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080   # expect 200
+docker compose ps
+ss -tln | grep -E ':(8080|1883|5432|7070|8883) '                 # only 0.0.0.0:8080 and 127.0.0.1:1883
+```
+
+Open the UI at `http://<VM_IP>:8080`. Demo logins (change them immediately in the UI):
+`sysadmin@thingsboard.org` / `sysadmin`, `tenant@thingsboard.org` / `tenant`,
+`customer@thingsboard.org` / `customer`. After changing the tenant password,
+update `TB_TENANT_PASSWORD` in `.env`.
+
+Useful operations:
+
+```bash
+docker compose stop | start | restart thingsboard-ce
+docker compose down                       # stops; data stays in volume tb-postgres-data
+docker volume inspect tb-postgres-data
+```
+
+## 6. Test device and end-to-end telemetry test
+
+```bash
+cd ~/iot-network-lab
+scripts/create_test_device.sh             # creates "test-sensor-01", writes TEST_DEVICE_TOKEN into .env (not printed)
+scripts/test_telemetry.sh 24.5            # publish 24.5 over MQTT, verify via REST, wrong-token test, health check
+scripts/test_telemetry.sh                 # same with a random value
+```
+
+Manual equivalent:
+
+```bash
+docker run --rm --network host eclipse-mosquitto:2 mosquitto_pub -h 127.0.0.1 -p 1883 \
+  -u <ACCESS_TOKEN> -t v1/devices/me/telemetry -m '{"temperature": 24.5}'
+JWT=$(curl -s -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"tenant@thingsboard.org","password":"<TENANT_PASSWORD>"}' | jq -r .token)
+ID=$(curl -s "http://localhost:8080/api/tenant/devices?deviceName=test-sensor-01" -H "X-Authorization: Bearer $JWT" | jq -r .id.id)
+curl -s "http://localhost:8080/api/plugins/telemetry/DEVICE/$ID/values/timeseries?keys=temperature" -H "X-Authorization: Bearer $JWT"
+```
+
+A wrong token is refused by the broker with
+`Connection Refused: not authorised` (mosquitto_pub exit code 5).
+
+## 7. Containerlab smoke test
+
+```bash
+cd ~/iot-network-lab/lab-test
+containerlab deploy -t test.clab.yml      # no sudo needed (user is in clab_admins)
+docker exec clab-smoke-test-n1 ping -c 3 10.0.0.2
+containerlab inspect -t test.clab.yml
+containerlab destroy -t test.clab.yml --cleanup
+docker ps -a --filter label=containerlab  # must be empty
+```

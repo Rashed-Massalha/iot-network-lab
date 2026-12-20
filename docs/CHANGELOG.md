@@ -1,0 +1,55 @@
+# Changelog
+
+Newest entry first.
+
+## [2026-12-20 14:40] Base environment: ThingsBoard + Containerlab smoke test
+
+**Summary:** Set up the base pieces of the IoT network lab on the home Ubuntu 24.04 VM: Docker, Docker Compose and containerlab, ThingsBoard CE 4.3.1.9 with PostgreSQL 18 (demo data loaded), an MQTT end-to-end telemetry test, and a two-node containerlab smoke test. The real network topology is not built yet.
+
+**Files added / modified / deleted:**
+- Added `README.md` — project overview and layout.
+- Added `.gitignore` — ignores `.env`, keys, containerlab runtime folders.
+- Added `.env.example` — placeholder template for `.env` (real `.env` is git-ignored, mode 600; `thingsboard/.env` is a symlink to it).
+- Added `thingsboard/docker-compose.yml` — postgres:18 (volume `tb-postgres-data`, healthcheck, no ports) + tb-node:4.3.1.9 (ports only `8080` and `127.0.0.1:1883`, password from `.env`).
+- Added `scripts/install_base.sh` — installs Docker (signed apt repo) and containerlab 0.83.0 (checksum-verified .deb), adds user to `docker` and `clab_admins`.
+- Added `scripts/lib.sh` — shared helpers (`.env` loading, ThingsBoard login).
+- Added `scripts/create_test_device.sh` — creates device `test-sensor-01` and stores its token in `.env` without printing it.
+- Added `scripts/test_telemetry.sh` — MQTT publish + REST check, wrong-token rejection, health check.
+- Added `lab-test/test.clab.yml` — two Alpine nodes, n1:eth1 10.0.0.1/30 ↔ n2:eth1 10.0.0.2/30.
+- Added `docs/deployment.md`, `docs/problems.md`, `docs/CHANGELOG.md`.
+
+**Commands run on the server:**
+```bash
+sudo bash ~/iot-network-lab/scripts/install_base.sh      # run by the user (sudo password)
+cd ~/iot-network-lab && cp .env.example .env              # + random POSTGRES_PASSWORD via openssl, chmod 600
+ln -sfn ../.env thingsboard/.env
+cd thingsboard && docker compose pull
+docker compose run --rm -e INSTALL_TB=true -e LOAD_DEMO=true thingsboard-ce
+docker compose up -d
+cd .. && scripts/create_test_device.sh && scripts/test_telemetry.sh 24.5
+cd lab-test && containerlab deploy -t test.clab.yml
+docker exec clab-smoke-test-n1 ping -c 3 10.0.0.2
+containerlab inspect -t test.clab.yml && containerlab destroy -t test.clab.yml --cleanup
+```
+
+**Results:**
+- Task 1 (environment): PASS — Ubuntu 24.04.5, 2 vCPU Ryzen 5 3500, 3.8 GiB RAM, 48 GB disk; Docker 29.10.2, Compose v5.8.1, containerlab 0.83.0; docker works without sudo.
+- Task 2 (ThingsBoard): PASS — install with demo data finished; UI answered HTTP 200 ~35 s after start; only `0.0.0.0:8080` and `127.0.0.1:1883` listen.
+- Task 3 (telemetry): PASS — temperature 24.5 published over MQTT and returned by the REST API; wrong token refused (`Connection Refused: not authorised`, exit 5); ThingsBoard kept running (0 restarts).
+- Task 4 (containerlab): PASS — n1 → n2 ping 3/3, 0% loss; destroy left no containers. **containerlab did NOT need sudo** (user is in `clab_admins`).
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab
+docker compose -f thingsboard/docker-compose.yml ps
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080          # 200
+scripts/test_telemetry.sh 24.5                                          # 6 passed, 0 failed
+cd lab-test && containerlab deploy -t test.clab.yml && docker exec clab-smoke-test-n1 ping -c 3 10.0.0.2 && containerlab destroy -t test.clab.yml --cleanup
+git -C ~/iot-network-lab ls-files | grep -c '^\.env$'                   # 0 (.env not committed)
+```
+
+**Notes / open issues:**
+- Default ThingsBoard passwords (sysadmin, tenant, customer) are still the demo ones — change them in the web UI, then update `TB_TENANT_PASSWORD` in `.env`.
+- Port 8080 is published on all interfaces and bypasses ufw (ufw status not checked; it needs sudo). The VM sits on a libvirt NAT network, so 8080 is reachable from the host PC and Tailscale peers only.
+- The VM user's password was shared in chat during setup — change it with `passwd`.
+- git identity for this repo is set locally to `cloudstudent <cloudstudent@cloud-project-vm>`; change with `git config user.name/user.email` if needed.

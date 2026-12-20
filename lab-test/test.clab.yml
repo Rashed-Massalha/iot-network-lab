@@ -1,0 +1,22 @@
+# Containerlab smoke test: two Alpine nodes on a point-to-point /30 link.
+#   n1:eth1 (10.0.0.1/30) <-> n2:eth1 (10.0.0.2/30)
+# Deploy:  containerlab deploy -t test.clab.yml
+# Test:    docker exec clab-smoke-test-n1 ping -c 3 10.0.0.2
+# Destroy: containerlab destroy -t test.clab.yml --cleanup
+name: smoke-test
+
+topology:
+  nodes:
+    n1:
+      kind: linux
+      image: alpine:3.22
+      exec:
+        - ip addr add 10.0.0.1/30 dev eth1
+    n2:
+      kind: linux
+      image: alpine:3.22
+      exec:
+        - ip addr add 10.0.0.2/30 dev eth1
+
+  links:
+    - endpoints: ["n1:eth1", "n2:eth1"]

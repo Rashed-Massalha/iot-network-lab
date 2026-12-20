@@ -1,0 +1,14 @@
+# Secrets
+.env
+*.env
+!.env.example
+*.pem
+*.key
+
+# Containerlab runtime directories
+clab-*/
+.clab*
+
+# Editor / OS noise
+*.swp
+.DS_Store
