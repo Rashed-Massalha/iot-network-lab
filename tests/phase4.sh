@@ -8,16 +8,20 @@
 #   5. exactly one MQTT connection per sensor; capture on r-cloud eth3 shows MQTT from
 #      all 18 sensor addresses (10.1-3.x)
 #   6. inject hook: value read back exactly once, normal readings continue, file deleted
-#   7. failover with live data (gaps from REST timeseries, reconnects from docker logs):
+#   7. failover with live data (gaps from REST timeseries, reconnects from docker
+#      logs; readings carry the sensor's timestamp, so a gap means LOST readings):
 #        F1  L2 down 30 s (Factory reroutes)       F2  L6 down 30 s (Home via L5)
 #        F3a L1 down 15 s (Home cut off)           F3b L1 down 90 s
-#        F4  ThingsBoard restart + attach script   K   /tmp/pause 60 s: does 'active' flip?
+#        F4  ThingsBoard restart + attach script   K   /tmp/pause: does 'active' flip?
 #   8. token files are git-ignored and appear nowhere in git or in host `ps`
 #   9. resources
 #
 # Needs: ThingsBoard up, scripts/provision_tb.sh run, lab deployed, attach script run.
-# Usage: tests/phase4.sh                 (~12 min, restarts ThingsBoard once)
+# Usage: tests/phase4.sh                 (~13 min, restarts ThingsBoard once)
 #        FAILOVER=0 tests/phase4.sh      (skip test 7, ~1 min)
+#        ONLY="f4" tests/phase4.sh       (only the named tests: provisioning fresh ranges
+#                                         connections inject client_ts f1_f2 f3 keepalive f4
+#                                         tokens resources)
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 load_env
@@ -40,12 +44,12 @@ reconnects() {
   local log; log="$(docker logs --since "$(iso "$2")" "$(c "$1")" 2>&1)"
   echo "$(grep -c 'connect attempt' <<<"$log") $(grep -c 'MQTT connection up' <<<"$log")"
 }
-# site_stats START END DEV... -> "maxgap_max readings_min burst_max" over the devices
+# site_stats START END DEV... -> "maxgap_max readings_min" over the devices
 site_stats() {
   local s=$1 e=$2; shift 2
   $Q gaps "$s" "$e" "$@" | awk '{for(i=2;i<=NF;i++){split($i,a,"="); v[a[1]]=a[2]}
-      if (v["maxgap"]+0 > g) g = v["maxgap"]+0; if (r == "" || v["readings"]+0 < r) r = v["readings"]+0
-      if (v["burst"]+0 > b) b = v["burst"]+0} END {printf "%.1f %d %d", g, r, b}'
+      if (v["maxgap"]+0 > g) g = v["maxgap"]+0; if (r == "" || v["readings"]+0 < r) r = v["readings"]+0}
+      END {printf "%.1f %d", g, r}'
 }
 sum_reconnects() {  # SINCE DEV... -> "outer inner" totals
   local s=$1 d o i to=0 ti=0; shift
@@ -105,7 +109,7 @@ test_connections() {
 test_inject() {
   section "6. Inject hook (/tmp/inject.json)"
   # 25.55 is inside the range but has 2 decimals; normal readings have 1, so it is unique.
-  local d=home-temperature val=25.55 s; s="$(ms)"
+  local d=home-temperature val=25.55 s; s=$(( $(ms) - 1000 ))   # sensor timestamps are whole seconds
   docker exec "$(c $d)" sh -c "echo '{\"temperature\": $val}' > /tmp/inject.tmp && mv /tmp/inject.tmp /tmp/inject.json"
   sleep 16
   local pts; pts="$($Q points $d temperature "$s" "$(ms)")"
@@ -120,23 +124,43 @@ test_inject() {
     && pass "$d: log line 'inject: sending /tmp/inject.json once'" || fail "$d: no inject log line"
 }
 
+test_client_ts() {
+  section "6b. Readings carry the sensor's own timestamp"
+  local d=factory-flow e; e="$(ms)"
+  local have want; have="$($Q points $d flow $((e - 60000)) "$e" | awk '{print $1, $2+0}')"
+  [[ -n "$have" ]] && ! awk '$1 % 1000' <<<"$have" | grep -q . \
+    && pass "$d: all $(grep -c . <<<"$have") timestamps of the last minute are whole seconds (sensor clock, not arrival time)" \
+    || fail "$d: timestamps with milliseconds (set by ThingsBoard on arrival)"
+  want="$(docker exec "$(c $d)" tail -n 3 /tmp/sensor.backlog | head -2 | jq -r '"\(.ts) \(.values.flow)"' | awk '{print $1, $2+0}')"
+  [[ "$(grep -cxF -f <(echo "$want") <<<"$($Q points $d flow $((e - 60000)) "$(ms)" | awk '{print $1, $2+0}')")" == 2 ]] \
+    && pass "$d: readings in the sensor's backlog are stored with the same timestamp and value" \
+    || fail "$d: backlog readings not found in ThingsBoard"
+}
+
 # ---------------------------------------------------------------------------
 # One link outage with live data. Window for gaps: 10 s before the cut .. 30 s after restore.
 outage() {  # NAME NODE IF SECONDS
   local name=$1 node=$2 ifc=$3 secs=$4 s r e
   s="$(ms)"; link "$node" "$ifc" down; sleep "$secs"; link "$node" "$ifc" up; r="$(ms)"
-  sleep 30; e="$(ms)"
-  O_S=$s; O_R=$r; O_E=$e
+  O_LANDED="$($Q landed "$r" 60 "${HOME_DEVS[@]}")"
+  while (( $(ms) < r + 30000 )); do sleep 1; done
+  e="$(ms)"; O_S=$s; O_R=$r; O_E=$e
   O_HOME="$(site_stats $((s-10000)) "$e" "${HOME_DEVS[@]}")"
   O_FACTORY="$(site_stats $((s-10000)) "$e" "${FACTORY_DEVS[@]}")"
   O_FARM="$(site_stats $((s-10000)) "$e" "${FARM_DEVS[@]}")"
   O_RC_HOME="$(sum_reconnects "$s" "${HOME_DEVS[@]}")"
   O_RC_FACTORY="$(sum_reconnects "$s" "${FACTORY_DEVS[@]}")"
   O_RC_FARM="$(sum_reconnects "$s" "${FARM_DEVS[@]}")"
-  printf '    %-26s  largest gap  readings(min)  burst   new pub / new TCP conn\n' "$name"
-  printf '    Home    (6 sensors)          %5s s     %5s        %3s     %s\n' $O_HOME "$O_RC_HOME"
-  printf '    Factory (6 sensors)          %5s s     %5s        %3s     %s\n' $O_FACTORY "$O_RC_FACTORY"
-  printf '    Farm    (6 sensors)          %5s s     %5s        %3s     %s\n' $O_FARM "$O_RC_FARM"
+  printf '    %-26s  largest gap  readings(min)   new pub / new TCP conn\n' "$name"
+  printf '    Home    (6 sensors)          %5s s     %5s         %s\n' $O_HOME "$O_RC_HOME"
+  printf '    Factory (6 sensors)          %5s s     %5s         %s\n' $O_FACTORY "$O_RC_FACTORY"
+  printf '    Farm    (6 sensors)          %5s s     %5s         %s\n' $O_FARM "$O_RC_FARM"
+}
+# missing START END DEV... -> missing readings in total: the schedule is one reading per 5 s
+# without drift, so a window of N s must hold N/5 readings (minus 1 for the window edges)
+missing() {
+  local s=$1 e=$2; shift 2
+  $Q gaps "$s" "$e" "$@" | awk -v n=$(( (e - s) / 5000 - 1 )) '{split($3,x,"="); if (x[2] < n) m += n - x[2]} END {print m+0}'
 }
 gap_of() { awk '{print $1}' <<<"$1"; }
 le() { awk -v a="$1" -v b="$2" 'BEGIN{exit !(a<=b)}'; }
@@ -178,64 +202,60 @@ test_f3() {  # F3a (15 s) and F3b (90 s): Home is cut off completely
         / 10\.100\.0\.10\.1883 > .*length [1-9]/ { match($0, /length [0-9]+/); n = substr($0, RSTART+7, RLENGTH-7) + 0
                          if (!t0) t0 = $1
                          if ($1 - t0 <= 1.0) ack += n }
-        END { printf "%.3f %d %d", t0, syn+0, ack/4 - (syn ? 1 : 0) }' <<<"$cap")"
-    local t0 syn delivered; read -r t0 syn delivered <<<"$m"
-    local t0ms; t0ms="$(awk -v t=$t0 'BEGIN{printf "%d", t*1000}')"
-    local stored; stored="$($Q points home-temperature temperature $((t0ms - 500)) $((t0ms + 1500)) | wc -l)"
-    local hg hr hb; read -r hg hr hb <<<"$O_HOME"
-    local first; first="$($Q arrivals "$O_R" "${HOME_DEVS[@]}" | awk -v r=$O_R '$2 != "none" {d = ($2 - r)/1000; if (d > m) m = d} END {printf "%.1f", m}')"
-    local resume; resume="$(awk -v t=$t0ms -v r=$O_R 'BEGIN{printf "%.1f", (t - r)/1000}')"
+        END { printf "%.1f %d %d", t0 - r/1000, syn+0, ack/4 - (syn ? 1 : 0) }' <<<"$cap")"
+    local resume syn acked; read -r resume syn acked <<<"$m"
+    local hg hr; read -r hg hr <<<"$O_HOME"
+    local first; first="$(awk '$2 == "none" {print 999; x=1; exit} $2+0 > m {m = $2+0} END {if (!x) printf "%.1f", m}' <<<"$O_LANDED")"
+    # readings measured while the link was down, per Home sensor (all of them should be stored)
+    local d n kept=""; for d in "${HOME_DEVS[@]}"; do
+      n="$($Q gaps "$O_S" "$O_R" "$d" | grep -o 'readings=[0-9]*' | cut -d= -f2)"; kept+="$n "; done
     local ho hi; read -r ho hi <<<"$O_RC_HOME"
     local lines; lines="$(docker logs --since "$(iso "$log_s")" "$(c home-temperature)" 2>&1 | sed 's/^/      /')"
-    echo "    home-temperature: traffic resumed ${resume} s after the restore; new TCP connection: $([[ $syn -gt 0 ]] && echo yes || echo no)"
-    echo "    home-temperature: ThingsBoard acknowledged $delivered PUBLISH in the first second (PUBACKs); stored readings in that second: $stored"
+    echo "    home-temperature: ThingsBoard answered again ${resume} s after the restore; new TCP connection: $([[ $syn -gt 0 ]] && echo yes || echo no); $acked PUBLISH acknowledged in that second"
+    echo "    readings measured during the outage and stored, per Home sensor: $kept(one per 5 s -> about $((secs / 5)))"
     echo "    home-temperature log during the test:"; echo "${lines:-      (no lines)}"
     echo "    Home reconnects (6 sensors): $ho new mosquitto_pub processes, $hi new TCP connections"
     le "$(gap_of "$O_FACTORY")" 7 && le "$(gap_of "$O_FARM")" 7 && [[ "$O_RC_FACTORY $O_RC_FARM" == "0 0 0 0" ]] \
       && pass "$name: Factory and Farm unaffected (largest gap $(gap_of "$O_FACTORY") / $(gap_of "$O_FARM") s, 0 reconnects)" \
       || fail "$name: Factory/Farm gaps $(gap_of "$O_FACTORY") / $(gap_of "$O_FARM") s, reconnects $O_RC_FACTORY / $O_RC_FARM"
-    le "$secs" "$hg" && pass "$name: Home gap ${hg} s >= outage ${secs} s" \
-                     || fail "$name: Home gap ${hg} s shorter than the outage ${secs} s"
-    le "$first" 15 && pass "$name: all 6 Home sensors sending again within ${first} s of the restore (limit 15 s)" \
-                   || fail "$name: Home sensors back only after ${first} s"
-    pass "$name recorded: Home gap $hg s; burst: $delivered acknowledged, $stored stored; reconnects pub/TCP $ho/$hi"
-    F_TABLE+=("$name|$hg / $(gap_of "$O_FACTORY") / $(gap_of "$O_FARM") s|${O_RC_HOME// //} ${O_RC_FACTORY// //} ${O_RC_FARM// //}|Home back ${first} s after restore; burst $delivered acked, $stored stored")
+    local miss; miss="$(missing "$O_S" "$((O_R + 5000))" "${HOME_DEVS[@]}")"
+    [[ "$miss" == 0 ]] && le "$hg" 8 && pass "$name: no Home reading lost: 0 missing, largest gap ${hg} s in the stored data; the outage was filled in afterwards" \
+               || fail "$name: $miss Home readings missing, largest gap ${hg} s"
+    le "$first" 15 && pass "$name: live data of all 6 Home sensors back within ${first} s of the restore (limit 15 s)" \
+                   || fail "$name: live Home data back only after ${first} s: $(xargs <<<"$O_LANDED")"
+    if [[ $secs == 15 ]]; then
+      [[ "$O_RC_HOME" == "0 0" ]] && pass "$name: connections survived (0 reconnects)" || fail "$name: Home reconnects $O_RC_HOME"
+    else
+      [[ "$hi" == 6 ]] && pass "$name: each Home sensor opened exactly 1 new connection (after $ho attempts in total)" \
+                       || fail "$name: $hi new Home connections, expected 6"
+    fi
+    F_TABLE+=("$name|$hg / $(gap_of "$O_FACTORY") / $(gap_of "$O_FARM") s|${O_RC_HOME// //} ${O_RC_FACTORY// //} ${O_RC_FARM// //}|live Home data interrupted ${secs} s + ${first} s, nothing lost")
   done
 }
 
 test_f4() {
   section "7. F4 ThingsBoard restart + lab/attach-thingsboard.sh"
-  local s r a e i
+  local s a e i
   s="$(ms)"
   docker restart "$TB" >/dev/null
-  r="$(ms)"
   for ((i=0; i<90; i++)); do  # HTTP up
     [[ "$(curl -s -o /dev/null -w '%{http_code}' "$TB_URL/login")" == 200 ]] && break; sleep 2
   done
   lab/attach-thingsboard.sh >/dev/null 2>&1 && pass "F4: ThingsBoard up after $(( ($(ms) - s) / 1000 )) s, attach script OK" \
                                             || fail "F4: attach script failed"
   a="$(ms)"
-  # wait until every device has a reading newer than the attach
-  local back="" t
-  for ((i=0; i<36; i++)); do
-    back="$($Q arrivals "$a")"; grep -q none <<<"$back" || break; sleep 5
-  done
-  e="$(ms)"
-  local n; n="$(grep -vc none <<<"$back")"
-  local first last
-  first="$(awk '$2 != "none" {print $2}' <<<"$back" | sort -n | head -1)"
-  last="$(awk '$2 != "none" {print $2}' <<<"$back" | sort -n | tail -1)"
-  [[ "$n" == 18 ]] && pass "F4: 18 of 18 sending again $(( (last - a) / 1000 )) s after the attach ($(( (last - s) / 1000 )) s after the restart command)" \
+  local back last n   # when is a reading measured after the attach visible, per device?
+  back="$($Q landed "$a" 180 2>/tmp/p4-poll)"; echo "    $(cat /tmp/p4-poll)"; rm -f /tmp/p4-poll; n="$(grep -vc none <<<"$back")"
+  last="$(awk '$2+0 > m {m = $2+0} END {printf "%.1f", m}' <<<"$back")"
+  [[ "$n" == 18 ]] && pass "F4: live data of 18 of 18 back ${last} s after the attach ($(awk -v l="$last" -v d=$((a - s)) 'BEGIN{printf "%.0f", l + d/1000}') s after the restart command)" \
                    || fail "F4: only $n of 18 sending again"
-  echo "    first reading after attach (s after attach), per device:"
-  awk -v a=$a '$2 != "none" {printf "      %-20s +%.1f s\n", $1, ($2 - a)/1000}' <<<"$back" | sort -k2 -t+ -n
+  echo "    first new reading visible (s after attach): $(sort -k2 -n <<<"$back" | awk '{printf "%s %s  ", $1, $2}')"
   # spread of the reconnects: mosquitto_pub retry delays and connection times from the logs
   local delays; delays="$(for d in "${DEVS[@]}"; do docker logs --since "$(iso "$s")" "$(c "$d")" 2>&1 | grep -o 'retry in [0-9.]*s' | grep -o '[0-9.]*'; done)"
   local nd; nd="$(grep -c . <<<"$delays")"
   local outer inner; read -r outer inner <<<"$(sum_reconnects "$s" "${DEVS[@]}")"
   echo "    during the restart: $outer new mosquitto_pub processes, $inner new TCP connections;"
   echo "    retry delays logged: $nd, min $(sort -n <<<"$delays" | head -1) s, max $(sort -n <<<"$delays" | tail -1) s, mean $(awk '{s+=$1} END {if (NR) printf "%.1f", s/NR}' <<<"$delays") s"
-  echo "    first readings spread over $(( (last - first) / 1000 )) s ($(iso "$first") .. $(iso "$last"))"
   local ups; ups="$(for d in "${DEVS[@]}"; do docker logs --since "$(iso "$a")" "$(c "$d")" 2>&1 | grep 'MQTT connection up' | head -1 | cut -c12-19; done | sort)"
   echo "    'MQTT connection up' after the attach (UTC, per sensor): $(uniq -c <<<"$ups" | awk '{printf "%s x%s  ", $2, $1}')"
   if [[ "$nd" -ge 18 ]] && awk 'NR==1 {mn=$1; mx=$1} {if ($1<mn) mn=$1; if ($1>mx) mx=$1} END {exit !(mn >= 2 && mx <= 5 && mx - mn >= 1)}' <<<"$delays"; then
@@ -250,33 +270,43 @@ test_f4() {
   local tbc; tbc="$($Q attr lastConnectTime | awk -v a=$a '$2+0 > a {print $2}' | sort -n)"
   echo "    ThingsBoard processed the CONNECTs (lastConnectTime) within $(awk 'NR==1 {f=$1} {l=$1} END {printf "%.2f", (l-f)/1000}' <<<"$tbc") s:" \
        "it accepts TCP connections before it can authenticate devices, then handles the waiting ones together"
-  F_TABLE+=("F4 ThingsBoard restart|all 18: back $(( (last - a) / 1000 )) s after attach|$outer pub / $inner TCP (18 sensors)|restart->HTTP up $(( (a - s) / 1000 )) s; arrivals spread $(( (last - first) / 1000 )) s")
+  sleep 10; e="$(ms)"
+  local g; g="$(gap_of "$(site_stats $((s-10000)) "$e" "${DEVS[@]}")")"
+  local miss; miss="$(missing "$s" "$((e - 5000))" "${DEVS[@]}")"
+  [[ "$miss" == 0 ]] && le "$g" 8 && pass "F4: no reading lost during the restart: 0 missing, largest gap of all 18 in the stored data ${g} s" \
+            || fail "F4: $miss readings missing, largest gap ${g} s"
+  F_TABLE+=("F4 ThingsBoard restart|$g s (all 18)|$outer/$inner (18 sensors)|up after $(( (a - s) / 1000 )) s, live data back ${last} s after attach, nothing lost")
 }
 
 test_keepalive() {
-  section "7. K: /tmp/pause for 60 s on home-humidity (inactivityTimeout 30 s, keepalive 30 s)"
-  local d=home-humidity s i states="" st t
+  # 130 s: longer than the 60 s asked for, because ThingsBoard checks for inactive devices only
+  # every 60 s; this covers two checks with the last reading more than 30 s old.
+  section "7. K: /tmp/pause for 130 s on home-humidity (inactivityTimeout 30 s, keepalive 30 s)"
+  local d=home-humidity s states="" la1 age
   s="$(ms)"
   docker exec "$(c $d)" touch /tmp/pause
-  for ((i=0; i<=70; i+=5)); do
-    st="$($Q active $d)"; states+="${i}s:$st "; sleep 5
+  while (( $(ms) < s + 130000 )); do
+    states+="$(( ($(ms) - s) / 1000 ))s:$($Q active $d) "; sleep 5
   done
+  la1="$($Q attr lastActivityTime $d | awk '{print $2}')"; age=$(( ($(ms) - la1) / 1000 ))
   docker exec "$(c $d)" rm -f /tmp/pause
-  sleep 8
+  sleep 12
   local after; after="$($Q active $d)"
   local conns; conns="$(docker exec "$(c $d)" netstat -tn | awk '$6 == "ESTABLISHED" && $5 ~ /:1883$/' | wc -l)"
-  echo "    active over time (after touching /tmp/pause): $states"
-  echo "    8 s after removing /tmp/pause: active=$after, MQTT connections=$conns"
-  local gap; gap="$($Q gaps "$s" "$(ms)" $d | grep -o 'maxgap=[0-9.]*' | cut -d= -f2)"
+  local gap; gap="$($Q gaps $((s - 10000)) "$(ms)" $d | grep -o 'maxgap=[0-9.]*' | cut -d= -f2)"
+  echo "    active over time: $states"
+  echo "    end of the pause: lastActivityTime ${age} s ago although no reading was sent; data gap ${gap} s"
   if grep -q ':false' <<<"$states"; then
-    KEEPALIVE_ANSWER="ThingsBoard marked $d INACTIVE during the pause (keepalive pings do not count as activity here)"
+    KEEPALIVE_ANSWER="$d was marked INACTIVE during the pause"
   else
-    KEEPALIVE_ANSWER="$d stayed ACTIVE for the whole 60 s pause: MQTT keepalive pings (PINGREQ every 30 s) count as activity"
+    KEEPALIVE_ANSWER="$d stayed ACTIVE: keepalive pings count as activity"
   fi
-  pass "K recorded: $KEEPALIVE_ANSWER; data gap ${gap} s; connection kept ($conns)"
-  [[ "$after" == true && "$conns" == 1 ]] && pass "K: after removing /tmp/pause: active, same single connection" \
-                                          || fail "K: after pause: active=$after connections=$conns"
-  F_TABLE+=("K pause 60 s|$d gap $gap s|0 (connection kept)|$KEEPALIVE_ANSWER")
+  pass "K recorded: $KEEPALIVE_ANSWER"
+  le 120 "$gap" && pass "K: really no readings during the pause (gap ${gap} s)" || fail "K: data gap only ${gap} s"
+  [[ "$after" == true && "$conns" == 1 && "$(reconnects $d "$s")" == "0 0" ]] \
+    && pass "K: after the pause: active, sending, still the same connection" \
+    || fail "K: after the pause: active=$after connections=$conns reconnects=$(reconnects $d "$s")"
+  F_TABLE+=("K pause 130 s|$gap s (home-humidity)|0/0|$KEEPALIVE_ANSWER")
 }
 
 test_failover() {
@@ -326,11 +356,17 @@ test_resources() {
   pass "resources recorded"
 }
 
+if [[ -n "${ONLY:-}" ]]; then
+  for t in $ONLY; do "test_$t"; done
+  summary "Phase 4 (only: $ONLY)"; exit
+fi
+
 test_provisioning
 test_fresh
 test_ranges
 test_connections
 test_inject
+test_client_ts
 if [[ "${FAILOVER:-1}" == 1 ]]; then test_failover; else section "7. Failover skipped (FAILOVER=0)"; fi
 test_tokens
 test_resources

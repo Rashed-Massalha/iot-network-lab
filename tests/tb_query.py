@@ -7,17 +7,21 @@
                                           sensors/ranges.conf (prints counts per device)
   tb_query.py gaps START_MS END_MS [DEV]  per device: largest gap between consecutive readings
                                           (first key of the device) inside [START, END],
-                                          readings count, and the largest burst (readings
-                                          within 1 s of each other)
+                                          and the readings count
   tb_query.py points DEV KEY START_MS END_MS   timestamps and values (one per line)
   tb_query.py active DEV                  value of the device's 'active' server attribute
   tb_query.py attr KEY [DEV...]           per device: value of a server attribute
-  tb_query.py arrivals AFTER_MS [DEV]     per device: timestamp of the first reading after AFTER_MS
+  tb_query.py landed AFTER_MS TIMEOUT_S [DEV...]   polls until each device has a reading MEASURED
+                                          after AFTER_MS; prints "device seconds" = when it
+                                          was first visible in ThingsBoard, relative to AFTER_MS
+                                          (the readings carry the sensor's own timestamps, so a
+                                          timestamp alone does not say when a reading arrived)
 
 Devices and keys come from sensors/devices.conf and sensors/ranges.conf.
 Needs TB_URL, TB_TENANT_USERNAME, TB_TENANT_PASSWORD in the environment.
 """
 import json, os, sys, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 URL = os.environ.get("TB_URL", "http://localhost:8080")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -94,13 +98,9 @@ elif cmd == "gaps":
         k = next(iter(RANGES[d]))
         ts = [p["ts"] for p in series(d, [k], start, end).get(k, [])]
         gaps = [(b - a) / 1000 for a, b in zip(ts, ts[1:])]
-        burst, run = 1, 1
-        for g in gaps:
-            run = run + 1 if g < 1.0 else 1
-            burst = max(burst, run)
         maxgap = max(gaps) if gaps else (end - start) / 1000
         at = ts[gaps.index(maxgap)] if gaps else start
-        print(f"{d} maxgap={maxgap:.1f} readings={len(ts)} burst={burst} gap_start_ms={at}")
+        print(f"{d} maxgap={maxgap:.1f} readings={len(ts)} gap_start_ms={at}")
 elif cmd == "points":
     d, k, start, end = args[0], args[1], int(args[2]), int(args[3])
     for p in series(d, [k], start, end).get(k, []):
@@ -110,12 +110,21 @@ elif cmd == "attr":                                 # attr KEY [DEV...] -> "devi
         print(d, json.dumps(attr(d, args[0])))
 elif cmd == "active":
     print(json.dumps(attr(args[0], "active")))     # true / false / null
-elif cmd == "arrivals":
-    after = int(args[0]); devs = args[1:] or DEVICES; end = now_ms()
-    for d in devs:
+elif cmd == "landed":
+    after, deadline = int(args[0]), time.time() + float(args[1])
+    waiting = list(args[2:] or DEVICES)
+    def seen(d):                                     # ms when a new reading was visible, or None
         k = next(iter(RANGES[d]))
-        ts = [p["ts"] for p in series(d, [k], after + 1, end, limit=1).get(k, [])]
-        print(d, ts[0] if ts else "none")
+        return now_ms() if series(d, [k], after + 1, now_ms() + 1000, limit=1).get(k) else None
+    print(f"poll started {(now_ms() - after) / 1000:.1f} s after the reference time", file=sys.stderr)
+    with ThreadPoolExecutor(6) as pool:
+        while waiting and time.time() < deadline:
+            for d, t in list(zip(waiting, pool.map(seen, waiting))):
+                if t:
+                    print(f"{d} {(t - after) / 1000:.1f}"); waiting.remove(d)
+            time.sleep(0.3)
+    for d in waiting:
+        print(d, "none"); rc = 1
 else:
     sys.exit(f"unknown command {cmd}")
 sys.exit(rc)
