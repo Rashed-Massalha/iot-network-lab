@@ -1,0 +1,77 @@
+# IoT network lab — main containerlab topology (lab name: iot).
+#
+# Phase 1: the 6 FRR routers and the 7 router-to-router links (core routed network).
+# Later phases add to THIS file: ThingsBoard on r-cloud eth3 (Phase 2), switches and
+# sensors on r-home eth2 / r-factory eth3 / r-farm eth2 (Phase 3). Interface numbers
+# are fixed by docs/design.md, so do not renumber.
+#
+# Deploy:   containerlab deploy  -t lab/iot.clab.yml
+# Inspect:  containerlab inspect -t lab/iot.clab.yml
+# Destroy:  containerlab destroy -t lab/iot.clab.yml --cleanup
+# Router configs: configs/frr/<router>/{frr.conf,daemons,vtysh.conf}, bind-mounted.
+# Container names: clab-iot-<node>, e.g. clab-iot-r-home.
+name: iot
+
+topology:
+  defaults:
+    kind: linux
+    image: quay.io/frrouting/frr:10.7.1
+
+  nodes:
+    # ---- site routers (firewalls from Phase 5) ----
+    r-home:
+      labels: { graph-level: "1", graph-icon: router }
+      binds:
+        - ../configs/frr/r-home/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-home/daemons:/etc/frr/daemons
+        - ../configs/frr/r-home/vtysh.conf:/etc/frr/vtysh.conf
+    r-factory:
+      labels: { graph-level: "1", graph-icon: router }
+      binds:
+        - ../configs/frr/r-factory/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-factory/daemons:/etc/frr/daemons
+        - ../configs/frr/r-factory/vtysh.conf:/etc/frr/vtysh.conf
+    r-farm:
+      labels: { graph-level: "1", graph-icon: router }
+      binds:
+        - ../configs/frr/r-farm/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-farm/daemons:/etc/frr/daemons
+        - ../configs/frr/r-farm/vtysh.conf:/etc/frr/vtysh.conf
+
+    # ---- ISP core (never firewalled) ----
+    r-isp1:
+      labels: { graph-level: "2", graph-icon: router }
+      binds:
+        - ../configs/frr/r-isp1/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-isp1/daemons:/etc/frr/daemons
+        - ../configs/frr/r-isp1/vtysh.conf:/etc/frr/vtysh.conf
+    r-isp2:
+      labels: { graph-level: "2", graph-icon: router }
+      binds:
+        - ../configs/frr/r-isp2/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-isp2/daemons:/etc/frr/daemons
+        - ../configs/frr/r-isp2/vtysh.conf:/etc/frr/vtysh.conf
+
+    # ---- cloud edge (firewall from Phase 5) ----
+    r-cloud:
+      labels: { graph-level: "3", graph-icon: router }
+      binds:
+        - ../configs/frr/r-cloud/frr.conf:/etc/frr/frr.conf
+        - ../configs/frr/r-cloud/daemons:/etc/frr/daemons
+        - ../configs/frr/r-cloud/vtysh.conf:/etc/frr/vtysh.conf
+
+  links:
+    # L1  r-home    10.0.0.1/30  <-> r-isp1 10.0.0.2/30   cost 10
+    - endpoints: ["r-home:eth1", "r-isp1:eth1"]
+    # L2  r-factory 10.0.0.5/30  <-> r-isp1 10.0.0.6/30   cost 10
+    - endpoints: ["r-factory:eth1", "r-isp1:eth2"]
+    # L3  r-factory 10.0.0.9/30  <-> r-isp2 10.0.0.10/30  cost 20
+    - endpoints: ["r-factory:eth2", "r-isp2:eth1"]
+    # L4  r-farm    10.0.0.13/30 <-> r-isp2 10.0.0.14/30  cost 10
+    - endpoints: ["r-farm:eth1", "r-isp2:eth2"]
+    # L5  backup: r-isp1 10.0.0.17/30 <-> r-isp2 10.0.0.18/30  cost 100
+    - endpoints: ["r-isp1:eth3", "r-isp2:eth3"]
+    # L6  r-isp1    10.0.0.21/30 <-> r-cloud 10.0.0.22/30 cost 10
+    - endpoints: ["r-isp1:eth4", "r-cloud:eth1"]
+    # L7  r-isp2    10.0.0.25/30 <-> r-cloud 10.0.0.26/30 cost 10
+    - endpoints: ["r-isp2:eth4", "r-cloud:eth2"]
