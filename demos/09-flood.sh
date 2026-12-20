@@ -2,28 +2,29 @@
 # Demo 09, rate-limit: connection flood from the hacked light (500 SYN/s for 10 s).
 # Usage: demos/09-flood.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
+MP="$(mqtt_port)"      # MQTT port the sensors use: 1883, or 8883 while mqtt-tls is on (Phase 6)
 title "the hacked light floods ThingsBoard"
 RATE=500 COUNT=5000
 OTHERS=(); for d in "${DEVS[@]}"; do [[ $d != home-lights ]] && OTHERS+=("$d"); done
 probe() {  # temporary counter for SYNs from home-lights that leave r-cloud toward ThingsBoard
-  docker exec -i "$(c r-cloud)" nft -f - <<'N'
+  docker exec -i "$(c r-cloud)" nft -f - <<N
 table inet demo_count
 delete table inet demo_count
 table inet demo_count {
   chain out {
     type filter hook postrouting priority 0; policy accept;
-    oifname "eth3" ip saddr 10.1.30.11 tcp dport 1883 tcp flags & (syn | ack) == syn counter
+    oifname "eth3" ip saddr 10.1.30.11 tcp dport $MP tcp flags & (syn | ack) == syn counter
   }
   chain in {
     type filter hook prerouting priority -400; policy accept;
-    iifname { "eth1", "eth2" } ip saddr 10.1.30.11 tcp dport 1883 tcp flags & (syn | ack) == syn counter
+    iifname { "eth1", "eth2", "wg0" } ip saddr 10.1.30.11 tcp dport $MP tcp flags & (syn | ack) == syn counter
   }
 }
 N
 }
 count() { on_node r-cloud nft list chain inet demo_count "$1" | grep -oE 'packets [0-9]+' | cut -d' ' -f2; }
 cleanup_demo() { on_node r-cloud nft delete table inet demo_count 2>/dev/null; }
-flood() { attack home-lights nping --tcp --flags syn -p 1883 --rate $RATE -c $COUNT -H -N $TB_IP 2>&1 | grep -E 'Raw packets sent|completed' | show; }
+flood() { attack home-lights nping --tcp --flags syn -p $MP --rate $RATE -c $COUNT -H -N $TB_IP 2>&1 | grep -E 'Raw packets sent|completed' | show; }
 run() {
   probe; local s; s="$(ms)"; flood; sleep 6
   IN="$(count in)"; OUT="$(count out)"; GAP="$(max_gap $((s - 6000)) "$(ms)" "${OTHERS[@]}")"

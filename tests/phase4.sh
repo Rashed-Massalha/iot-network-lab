@@ -38,6 +38,8 @@ mapfile -t DEVS < <(awk '!/^[[:space:]]*#/ && NF {print $1}' sensors/devices.con
 HOME_DEVS=(); FACTORY_DEVS=(); FARM_DEVS=()
 for d in "${DEVS[@]}"; do case $d in home-*) HOME_DEVS+=("$d");; factory-*) FACTORY_DEVS+=("$d");; farm-*) FARM_DEVS+=("$d");; esac; done
 F_TABLE=()   # rows for the F1-F4 summary
+# MQTT port the sensors use: 1883, or 8883 while Phase 6 mqtt-tls is on (sensors/mode/transport)
+case "$(cat sensors/mode/transport 2>/dev/null)" in tls|x509) MP=8883;; *) MP=1883;; esac
 
 # reconnects DEVICE SINCE_MS -> "outer inner": new mosquitto_pub processes / new TCP connections
 reconnects() {
@@ -91,18 +93,18 @@ test_connections() {
   section "5. One MQTT connection per sensor; MQTT from all sensor addresses on r-cloud eth3"
   local d n bad=()
   for d in "${DEVS[@]}"; do
-    n="$(docker exec "$(c "$d")" netstat -tn 2>/dev/null | awk -v p=":1883$" '$6 == "ESTABLISHED" && $5 ~ p' | wc -l)"
+    n="$(docker exec "$(c "$d")" netstat -tn 2>/dev/null | awk -v p=":$MP$" '$6 == "ESTABLISHED" && $5 ~ p' | wc -l)"
     [[ "$n" == 1 ]] || bad+=("$d($n)")
   done
-  [[ ${#bad[@]} -eq 0 ]] && pass "18 of 18 sensors: exactly 1 ESTABLISHED connection to $TB_IP:1883" \
+  [[ ${#bad[@]} -eq 0 ]] && pass "18 of 18 sensors: exactly 1 ESTABLISHED connection to $TB_IP:$MP" \
                          || fail "sensors without exactly one MQTT connection: ${bad[*]}"
   local cap; cap="$(timeout 14 docker run --rm --network "container:$(c r-cloud)" "$NETSHOOT" \
-                     tcpdump -i eth3 -nn -l "tcp dst port 1883 and greater 60" 2>/dev/null)"
-  local srcs; srcs="$(grep -oE ' 10\.[123]\.[0-9]+\.[0-9]+\.[0-9]+ > 10\.100\.0\.10\.1883' <<<"$cap" \
+                     tcpdump -i eth3 -nn -l "tcp dst port $MP and greater 60" 2>/dev/null)"
+  local srcs; srcs="$(grep -oE " 10\.[123]\.[0-9]+\.[0-9]+\.[0-9]+ > 10\.100\.0\.10\.$MP" <<<"$cap" \
                        | awk '{split($1,a,"."); print a[1]"."a[2]"."a[3]"."a[4]}' | sort -u)"
   local cnt; cnt="$(grep -c . <<<"$srcs")"
   [[ "$cnt" == 18 ]] \
-    && pass "capture on r-cloud eth3 (12 s): MQTT packets to $TB_IP:1883 from 18 sensor addresses ($(grep -c '^10\.1\.' <<<"$srcs") x 10.1, $(grep -c '^10\.2\.' <<<"$srcs") x 10.2, $(grep -c '^10\.3\.' <<<"$srcs") x 10.3)" \
+    && pass "capture on r-cloud eth3 (12 s): MQTT packets to $TB_IP:$MP from 18 sensor addresses ($(grep -c '^10\.1\.' <<<"$srcs") x 10.1, $(grep -c '^10\.2\.' <<<"$srcs") x 10.2, $(grep -c '^10\.3\.' <<<"$srcs") x 10.3)" \
     || fail "capture: MQTT from $cnt sensor addresses: $(xargs <<<"$srcs")"
 }
 
@@ -190,16 +192,16 @@ test_f3() {  # F3a (15 s) and F3b (90 s): Home is cut off completely
     # restore: every PUBACK from ThingsBoard is 4 bytes, so PUBACK bytes / 4 = messages
     # ThingsBoard accepted (minus 1 CONNACK, also 4 bytes, if a new connection was opened).
     docker run -d --rm --name p4-cap --network "container:$(c r-cloud)" "$NETSHOOT" \
-      tcpdump -i eth3 -nn -tt -l "host 10.1.10.11 and tcp port 1883" >/dev/null 2>&1
+      tcpdump -i eth3 -nn -tt -l "host 10.1.10.11 and tcp port $MP" >/dev/null 2>&1
     sleep 2
     local log_s; log_s="$(ms)"
     outage "$name" r-home eth1 "$secs"
     local cap; cap="$(docker logs p4-cap 2>&1)"; docker stop p4-cap >/dev/null 2>&1
     # window: 1 s from ThingsBoard's first reply carrying data (PUBACK or CONNACK) after the restore
-    local m; m="$(awk -v r=$O_R '
+    local m; m="$(awk -v r=$O_R -v mp="10.100.0.10.$MP >" '
         $1*1000 <= r {next}
         / 10\.1\.10\.11\.[0-9]+ > .* \[S\]/ {syn++}
-        / 10\.100\.0\.10\.1883 > .*length [1-9]/ { match($0, /length [0-9]+/); n = substr($0, RSTART+7, RLENGTH-7) + 0
+        index($0, mp) && / length [1-9]/ { match($0, /length [0-9]+/); n = substr($0, RSTART+7, RLENGTH-7) + 0
                          if (!t0) t0 = $1
                          if ($1 - t0 <= 1.0) ack += n }
         END { printf "%.1f %d %d", t0 - r/1000, syn+0, ack/4 - (syn ? 1 : 0) }' <<<"$cap")"
@@ -211,6 +213,7 @@ test_f3() {  # F3a (15 s) and F3b (90 s): Home is cut off completely
       n="$($Q gaps "$O_S" "$O_R" "$d" | grep -o 'readings=[0-9]*' | cut -d= -f2)"; kept+="$n "; done
     local ho hi; read -r ho hi <<<"$O_RC_HOME"
     local lines; lines="$(docker logs --since "$(iso "$log_s")" "$(c home-temperature)" 2>&1 | sed 's/^/      /')"
+    [[ $MP == 8883 ]] && acked="(not countable: TLS)"   # PUBACK = 4 bytes only in plain MQTT
     echo "    home-temperature: ThingsBoard answered again ${resume} s after the restore; new TCP connection: $([[ $syn -gt 0 ]] && echo yes || echo no); $acked PUBLISH acknowledged in that second"
     echo "    readings measured during the outage and stored, per Home sensor: $kept(one per 5 s -> about $((secs / 5)))"
     echo "    home-temperature log during the test:"; echo "${lines:-      (no lines)}"
@@ -233,9 +236,19 @@ test_f3() {  # F3a (15 s) and F3b (90 s): Home is cut off completely
   done
 }
 
+# ThingsBoard CPU from its cgroup (cpu.stat usage_usec), one sample per second, in % of one core
+tb_cpu_sampler() {  # SECONDS OUTFILE (runs in the background)
+  local f="/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$TB").scope/cpu.stat" i u0 u1 t0 t1
+  read -r _ u0 < "$f"; t0="$(ms)"
+  for ((i=1; i<=$1; i++)); do sleep 1; read -r _ u1 < "$f" 2>/dev/null || continue; t1="$(ms)"
+    (( u1 >= u0 && t1 > t0 )) && echo "$i $(( (u1 - u0) / (t1 - t0) / 10 ))"; u0=$u1; t0=$t1; done > "$2"
+}
+cpu_stats() { awk '{s += $2; if ($2 > m) m = $2; n++} END {if (n) printf "mean %.0f %%, peak %d %% (%d samples, 100 %% = one core)", s/n, m, n}' "$1"; }
+
 test_f4() {
   section "7. F4 ThingsBoard restart + lab/attach-thingsboard.sh"
   local s a e i
+  tb_cpu_sampler 10 /tmp/p4-cpu-idle
   s="$(ms)"
   docker restart "$TB" >/dev/null
   for ((i=0; i<90; i++)); do  # HTTP up
@@ -244,6 +257,7 @@ test_f4() {
   lab/attach-thingsboard.sh >/dev/null 2>&1 && pass "F4: ThingsBoard up after $(( ($(ms) - s) / 1000 )) s, attach script OK" \
                                             || fail "F4: attach script failed"
   a="$(ms)"
+  tb_cpu_sampler 40 /tmp/p4-cpu-burst & local cpu_pid=$!
   local back last n   # when is a reading measured after the attach visible, per device?
   back="$($Q landed "$a" 180 2>/tmp/p4-poll)"; echo "    $(cat /tmp/p4-poll)"; rm -f /tmp/p4-poll; n="$(grep -vc none <<<"$back")"
   last="$(awk '$2+0 > m {m = $2+0} END {printf "%.1f", m}' <<<"$back")"
@@ -270,6 +284,10 @@ test_f4() {
   local tbc; tbc="$($Q attr lastConnectTime | awk -v a=$a '$2+0 > a {print $2}' | sort -n)"
   echo "    ThingsBoard processed the CONNECTs (lastConnectTime) within $(awk 'NR==1 {f=$1} {l=$1} END {printf "%.2f", (l-f)/1000}' <<<"$tbc") s:" \
        "it accepts TCP connections before it can authenticate devices, then handles the waiting ones together"
+  wait "$cpu_pid" 2>/dev/null
+  echo "    ThingsBoard CPU before the restart (10 s, normal load): $(cpu_stats /tmp/p4-cpu-idle)"
+  echo "    ThingsBoard CPU in the 40 s after the attach (reconnect burst): $(cpu_stats /tmp/p4-cpu-burst)"
+  echo "      per second: $(awk '{printf "%ss:%s%% ", $1, $2}' /tmp/p4-cpu-burst)"
   sleep 10; e="$(ms)"
   local g; g="$(gap_of "$(site_stats $((s-10000)) "$e" "${DEVS[@]}")")"
   local miss; miss="$(missing "$s" "$((e - 5000))" "${DEVS[@]}")"
@@ -292,7 +310,7 @@ test_keepalive() {
   docker exec "$(c $d)" rm -f /tmp/pause
   sleep 12
   local after; after="$($Q active $d)"
-  local conns; conns="$(docker exec "$(c $d)" netstat -tn | awk '$6 == "ESTABLISHED" && $5 ~ /:1883$/' | wc -l)"
+  local conns; conns="$(docker exec "$(c $d)" netstat -tn | awk -v p=":$MP$" '$6 == "ESTABLISHED" && $5 ~ p' | wc -l)"
   local gap; gap="$($Q gaps $((s - 10000)) "$(ms)" $d | grep -o 'maxgap=[0-9.]*' | cut -d= -f2)"
   echo "    active over time: $states"
   echo "    end of the pause: lastActivityTime ${age} s ago although no reading was sent; data gap ${gap} s"

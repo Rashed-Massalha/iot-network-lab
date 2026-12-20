@@ -2,6 +2,7 @@
 # Demo 05, ospf-auth + ospf-passive: a rogue router at Home steals ThingsBoard's address.
 # Usage: demos/05-rogue-router.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
+MP="$(mqtt_port)"      # MQTT port the sensors use: 1883, or 8883 while mqtt-tls is on (Phase 6)
 title "a rogue router hijacks the telemetry"
 R=rogue-home
 HOME_DEVS=(); for d in "${DEVS[@]}"; do [[ $d == home-* ]] && HOME_DEVS+=("$d"); done
@@ -25,12 +26,21 @@ t="$(wait_for 60 is_full)" && pass "BEFORE: r-home accepts the rogue as OSPF nei
 neighbor | show
 t="$(wait_for 15 hijacked)" && pass "BEFORE: r-home now routes 10.100.0.10 to the rogue (a /32 beats the real /24)" || fail "BEFORE: no /32 route"
 for r in r-home r-isp1 r-cloud; do echo "$r: $(route32 $r)" | show; done
-capture $R eth1 "tcp dst port 1883"
+capture $R eth1 "tcp dst port $MP"
 s="$(ms)"; r="$($Q landed "$s" 12 "${HOME_DEVS[@]}" 2>/dev/null)"
 cap="$(cap_end)"; srcs="$(grep -oE 'IP 10\.[0-9]+\.[0-9]+\.[0-9]+' <<<"$cap" | sort | uniq -c)"
-echo "MQTT packets arriving at the rogue, per source:"; show <<<"$srcs"
-[[ "$(grep -c '10\.1\.' <<<"$srcs")" -ge 6 ]] && pass "BEFORE: MQTT traffic of all 6 Home sensors arrives at the rogue" || fail "BEFORE: rogue sees $(grep -c '10\.1\.' <<<"$srcs") Home sensors"
-[[ "$(grep -c none <<<"$r")" == 6 ]] && pass "BEFORE: ThingsBoard gets no new Home data (12 s)" || fail "BEFORE: Home data still arrives: $(xargs <<<"$r")"
+echo "MQTT packets arriving at the rogue, per source:"; show <<<"${srcs:-(none)}"
+if [[ "$(security/wireguard.sh status)" == "wireguard: on" ]]; then
+  # Phase 6: the sensors' traffic to ThingsBoard is policy-routed into the WireGuard tunnel
+  # (security/wireguard.sh). That rule is checked before any OSPF route, even the rogue's /32.
+  say "WireGuard is on: the fake route is in the table, but sensor traffic to ThingsBoard follows the tunnel's own routing rule, which comes first."
+  [[ "$(grep -c '10\.1\.' <<<"$srcs")" == 0 ]] && pass "BEFORE (WireGuard on): the rogue gets no Home sensor traffic although its route was accepted" \
+    || fail "BEFORE (WireGuard on): rogue sees $(grep -c '10\.1\.' <<<"$srcs") Home sensors"
+  [[ "$(grep -c none <<<"$r")" == 0 ]] && pass "BEFORE (WireGuard on): ThingsBoard still gets data from all 6 Home sensors" || fail "BEFORE (WireGuard on): Home data missing: $(xargs <<<"$r")"
+else
+  [[ "$(grep -c '10\.1\.' <<<"$srcs")" -ge 6 ]] && pass "BEFORE: MQTT traffic of all 6 Home sensors arrives at the rogue" || fail "BEFORE: rogue sees $(grep -c '10\.1\.' <<<"$srcs") Home sensors"
+  [[ "$(grep -c none <<<"$r")" == 6 ]] && pass "BEFORE: ThingsBoard gets no new Home data (12 s)" || fail "BEFORE: Home data still arrives: $(xargs <<<"$r")"
+fi
 
 say "Step 1: OSPF authentication. Every hello must be signed with a key the rogue does not have."
 need ospf-auth=on

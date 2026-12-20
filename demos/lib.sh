@@ -5,7 +5,7 @@
 . "$PROJECT_DIR/tests/lib.sh"
 load_env
 Q="python3 tests/tb_query.py"
-ATTACKER=iot-lab/attacker:1.0
+ATTACKER=$ATTACKER_IMG
 TB_IP=10.100.0.10
 QUIET=0; [[ "${1:-}" == --quiet ]] && QUIET=1
 mapfile -t DEVS < <(awk '!/^[[:space:]]*#/ && NF {print $1}' sensors/devices.conf)
@@ -58,7 +58,7 @@ finish() {
   local rc=$?
   trap - EXIT INT TERM
   cleanup_demo
-  docker rm -f demo-cap demo-listener >/dev/null 2>&1
+  docker rm -f demo-cap demo-listener demo-pcap >/dev/null 2>&1
   say "Back to the wanted state (security/state.conf)"
   security/apply-state.sh > /tmp/demo-restore.$$ 2>&1 || { fail "restore failed"; cat /tmp/demo-restore.$$; }
   grep -v "no change" /tmp/demo-restore.$$ | show; rm -f /tmp/demo-restore.$$

@@ -10,6 +10,10 @@
 #   8. isolation matrix: every sensor -> other VLANs, other sites (blocked), MQTT (allowed)
 #   9. redeploy + attach + apply-state: state matches security/state.conf
 #  10. resources with everything on
+# Phase 6: these tests cover the 9 network measures (security/all.sh ... network). The Phase 6
+# encryption measures stay as they are (tests/run_all.sh switches them off before this file);
+# test 9's apply-state.sh switches them on, so they are switched off again afterwards if they
+# were off at the start.
 # Usage: tests/phase5.sh                    (~25 min; restarts ThingsBoard and redeploys the lab)
 #        ONLY="toggles matrix" tests/phase5.sh     tests: toggles all_on matrix mtu ospf_auth
 #                                                  demos failover redeploy resources
@@ -27,7 +31,8 @@ max_gap() { $Q gaps "$@" | awk '{split($2,a,"="); if (a[2]+0 > m) m = a[2]+0} EN
 le() { awk -v a="$1" -v b="$2" 'BEGIN{exit !(a<=b)}'; }
 reconnects_since() { local d n=0; for d in "${DEVS[@]}"; do n=$((n + $(docker logs --since "$(iso "$1")" "$(c "$d")" 2>&1 | grep -c 'connect attempt'))); done; echo $n; }
 wait_fresh() { local i; for ((i=0; i<$1; i+=3)); do $Q fresh 12 >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
-all_on() { security/all.sh on >/dev/null && [[ "$(security/all.sh status | grep -vc ': on')" == 0 ]]; }
+all_on() { security/all.sh on network >/dev/null && [[ "$(security/all.sh status network | grep -vc ': on')" == 0 ]]; }
+ENC_AT_START="$(security/all.sh status encryption | grep -c ': on')"
 
 # fingerprint of everything the toggles can change (no counters, no key)
 fp_node() {
@@ -41,12 +46,12 @@ test_toggles() {
   section "2. Toggles: idempotent, status correct"
   local want m o s a b bad
   for want in off on; do
-    bad=""; security/all.sh $want >/dev/null
-    for m in $MEASURES; do
+    bad=""; security/all.sh $want network >/dev/null
+    for m in $NET_MEASURES; do
       s="$("security/$m.sh" status)"; [[ "$s" == "$m: $want"* ]] || bad+="[status after $want: $s] "
     done
     a="$(fingerprint)"
-    for m in $MEASURES; do
+    for m in $NET_MEASURES; do
       o="$("security/$m.sh" $want)"; [[ "$o" == *"(no change)"* ]] || bad+="[second $want: $o] "
     done
     b="$(fingerprint)"
@@ -57,12 +62,12 @@ test_toggles() {
   s="$(security/vlan-acl.sh status)"; [[ "$s" == *partial* ]] && pass "a measure missing on one router is reported: $s" || fail "status: $s"
   o="$(security/vlan-acl.sh on)"; [[ "$o" == *"changed: r-farm)"* ]] && pass "'on' repairs only that router: $o" || fail "repair: $o"
   local n; n="$(for r in $FW_ROUTERS; do on_node "$r" nft list table inet iot_baseline 2>/dev/null | grep -c maxseg; done | paste -sd+ | bc)"
-  security/all.sh off >/dev/null
+  security/all.sh off network >/dev/null
   local n2; n2="$(for r in $FW_ROUTERS; do on_node "$r" nft list table inet iot_baseline 2>/dev/null | grep -c maxseg; done | paste -sd+ | bc)"
   [[ "$n $n2" == "4 4" ]] && pass "MSS clamping present on r-home, r-factory, r-farm, r-cloud with everything on and off" || fail "baseline: on $n, off $n2 of 4"
   local isp; isp="$(for r in r-isp1 r-isp2; do on_node "$r" nft list ruleset; done)"
   [[ -z "$isp" ]] && pass "r-isp1 and r-isp2 have no firewall rules at all" || fail "rules on an ISP router"
-  all_on && pass "all measures on" || fail "all on: $(security/all.sh status | grep -v ': on' | xargs)"
+  all_on && pass "all measures on" || fail "all on: $(security/all.sh status network | grep -v ': on' | xargs)"
 }
 
 test_all_on() {
@@ -112,7 +117,7 @@ big_publish() {
 }
 syn_mss() {  # prints the MSS values of handshakes seen on r-cloud eth3 while COMMAND runs
   docker rm -f p5-cap >/dev/null 2>&1
-  docker run -d --name p5-cap --network "container:$(c r-cloud)" iot-lab/attacker:1.0 tcpdump -i eth3 -nn -l 'tcp port 1883 and tcp[tcpflags] & tcp-syn != 0' >/dev/null; sleep 2
+  docker run -d --name p5-cap --network "container:$(c r-cloud)" iot-lab/attacker:1.1 tcpdump -i eth3 -nn -l 'tcp port 1883 and tcp[tcpflags] & tcp-syn != 0' >/dev/null; sleep 2
   "$@" > /tmp/p5-big 2>&1; sleep 1; docker stop -t 1 p5-cap >/dev/null
   docker logs p5-cap 2>/dev/null | grep -F '10.1.10.11' | sed -nE 's/.*Flags \[(S\.?)\].*mss ([0-9]+).*/\1=\2/p' | xargs; docker rm -f p5-cap >/dev/null
 }
@@ -161,7 +166,7 @@ test_ospf_auth() {
 
 test_demos() {
   section "5. Demos 01-10 (--quiet)"
-  local o; o="$(demos/run_all.sh --quiet 2>&1)"; sed 's/^/  /' <<<"$o" | grep -vE '^ *$'
+  local o; o="$(demos/run_all.sh --quiet 01 02 03 04 05 06 07 08 09 10 2>&1)"; sed 's/^/  /' <<<"$o" | grep -vE '^ *$'
   local l; while read -r name res rest; do
     [[ $res == PASS ]] && pass "demo $name $rest" || fail "demo $name $rest"
   done < <(sed -n '/^=== Demos ===/,$p' <<<"$o" | tail -n +2 | grep .)
@@ -174,7 +179,7 @@ test_failover() {
   local o; o="$(ONLY="f1_f2 f3 f4" tests/phase4.sh 2>&1)"; local rc=$?; sed 's/^/  /' <<<"$o"
   [[ $rc == 0 ]] && pass "F1-F4 with every measure on: $(tail -1 <<<"$o")" || fail "F1-F4: $(tail -1 <<<"$o")"
   T_PASS=$((T_PASS + $(grep -c '^  PASS' <<<"$o"))); T_FAIL=$((T_FAIL + $(grep -c '^  FAIL' <<<"$o")))
-  [[ "$(security/all.sh status | grep -vc ': on')" == 0 ]] && pass "all measures still on afterwards (also after the ThingsBoard restart)" || fail "state changed: $(security/all.sh status | grep -v ': on' | xargs)"
+  [[ "$(security/all.sh status network | grep -vc ': on')" == 0 ]] && pass "all measures still on afterwards (also after the ThingsBoard restart)" || fail "state changed: $(security/all.sh status network | grep -v ': on' | xargs)"
 }
 
 test_redeploy() {
@@ -182,8 +187,11 @@ test_redeploy() {
   containerlab deploy -t lab/iot.clab.yml --reconfigure >/tmp/p5-deploy.log 2>&1 && pass "lab redeployed" || fail "deploy failed: $(tail -3 /tmp/p5-deploy.log | xargs)"
   lab/attach-thingsboard.sh >/dev/null 2>&1 && pass "ThingsBoard attached" || fail "attach failed"
   local o; o="$(security/apply-state.sh)" && pass "security/apply-state.sh: $(grep -c changed <<<"$o") measures applied" || fail "apply-state: $o"
-  o="$(security/apply-state.sh --check)" && pass "state matches security/state.conf (9 of 9)" || fail "$(grep DIFF <<<"$o")"
+  o="$(security/apply-state.sh --check)" && pass "state matches security/state.conf ($(grep -c '^ok' <<<"$o") of $(wc -w <<<"$MEASURES"))" || fail "$(grep DIFF <<<"$o")"
   wait_fresh 90 && pass "all 18 sensors deliver again" || fail "sensors not fresh after the redeploy"
+  if [[ $ENC_AT_START == 0 ]]; then
+    security/all.sh off encryption >/dev/null && wait_fresh 60 && pass "Phase 6 measures off again (as at the start of this file)" || fail "could not switch the Phase 6 measures off"
+  fi
 }
 
 test_resources() {

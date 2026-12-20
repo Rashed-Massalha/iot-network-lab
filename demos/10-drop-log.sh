@@ -2,6 +2,7 @@
 # Demo 10, drop-logging: the attacks leave traces, and a flood cannot fill the disk.
 # Usage: demos/10-drop-log.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
+MP="$(mqtt_port)"      # MQTT port the sensors use: 1883, or 8883 while mqtt-tls is on (Phase 6)
 title "who tried what?"
 LOG=/var/log/iot-drops.log
 lines() { sh_node "$1" "cat $LOG.1 $LOG 2>/dev/null" | wc -l; }
@@ -24,7 +25,7 @@ grep 'r-home site-isolation/site:' <<<"$o" | grep -q 'DST=10.2.10.11' && pass "A
 say "Now the flood of demo 09: thousands of dropped packets, but at most 10 log lines per second."
 b="$(lines r-cloud)"
 c0="$(on_node r-cloud nft list chain inet iot_rate_limit drop_syn | grep -oE 'packets [0-9]+' | cut -d' ' -f2)"
-attack home-lights nping --tcp --flags syn -p 1883 --rate 500 -c 5000 -H -N $TB_IP >/dev/null 2>&1; sleep 2
+attack home-lights nping --tcp --flags syn -p $MP --rate 500 -c 5000 -H -N $TB_IP >/dev/null 2>&1; sleep 2
 c1="$(on_node r-cloud nft list chain inet iot_rate_limit drop_syn | grep -oE 'packets [0-9]+' | cut -d' ' -f2)"
 n="$(new_lines r-cloud "$b" | grep -c 'rate-limit/syn')"
 echo "dropped: $((c1 - c0)) packets in about 10 s;  logged: $n lines" | show
