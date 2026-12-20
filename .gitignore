@@ -18,3 +18,12 @@ backups/
 
 # Phase 4: per-device MQTT access tokens (written by scripts/provision_tb.sh, mode 600)
 sensors/tokens/
+
+# Phase 6: private keys, certificates, WireGuard keys, sensor mode, packet captures.
+# Everything below is created by scripts; none of it may ever be committed.
+pki/
+secrets/
+sensors/mode/
+demos/captures/
+*.pcap
+*.pcapng
