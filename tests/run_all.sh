@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 # Runs every phase's tests in order and prints one summary line per suite.
-# Usage: tests/run_all.sh          (Phase 1+ tests need the lab deployed and, from Phase 2, ThingsBoard attached: see lab/README.md)
+# Phases 0-4 check the open network (for example pings between VLANs must work), so they run
+# with all security measures OFF. Phase 5 switches measures itself and checks the system with
+# everything ON. At the end (also after Ctrl-C) security/state.conf is restored.
+#
+# Usage: tests/run_all.sh      (lab deployed, ThingsBoard attached: see lab/README.md)
 set -uo pipefail
 cd "$(dirname "$0")"
-suites=(base.sh phase0.sh)
-[[ -x phase1.sh ]] && suites+=(phase1.sh)
-[[ -x phase2.sh ]] && suites+=(phase2.sh)
-[[ -x phase3.sh ]] && suites+=(phase3.sh)
-[[ -x phase4.sh ]] && suites+=(phase4.sh)
+open=(base.sh phase0.sh phase1.sh phase2.sh phase3.sh phase4.sh)
+secured=(phase5.sh)
 
 declare -A result
 rc=0
-for s in "${suites[@]}"; do
-  echo "================ $s ================"
-  if ./"$s"; then result[$s]=PASS; else result[$s]=FAIL; rc=1; fi
-done
+restore() { echo; echo "================ restore security/state.conf ================"; ../security/apply-state.sh; }
+trap 'restore; exit 130' INT TERM
+run() { echo "================ $1 ================"; if ./"$1"; then result[$1]=PASS; else result[$1]=FAIL; rc=1; fi; }
+
+echo "================ security measures OFF for phases 0-4 ================"
+../security/all.sh off || rc=1
+for s in "${open[@]}"; do run "$s"; done
+for s in "${secured[@]}"; do run "$s"; done
+restore || rc=1
 
 echo
 echo "================ Summary ================"
-for s in "${suites[@]}"; do printf '  %-12s %s\n' "$s" "${result[$s]}"; done
+for s in "${open[@]}" "${secured[@]}"; do printf '  %-12s %s\n' "$s" "${result[$s]}"; done
 exit $rc
