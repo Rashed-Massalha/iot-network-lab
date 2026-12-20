@@ -4,6 +4,41 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] Delayed QoS 1 readings are acknowledged but mostly not stored (OPEN DECISION)
+
+**Symptoms:** After a Home outage (F3a 15 s, F3b 90 s) the queued readings arrive together, ThingsBoard sends a PUBACK for each, but only 2–4 of them appear in the timeseries.
+**Cause:** The sensors send no timestamp, so ThingsBoard stamps each reading on arrival. Messages that arrive in the same TCP segment get the same millisecond, and ThingsBoard keeps one value per key and timestamp, so later ones overwrite earlier ones. Packet capture on r-cloud eth3 (F3a): 4 PUBLISH delivered and 4 PUBACKs, 2 readings stored.
+**Fix:** None yet; this is a design decision (asked in the Phase 4 report). Option: put a client-side `ts` (ms) in each message (`{"ts": ..., "values": {...}}`). All containers share the host clock, so the times would be right, the outage would be filled in afterwards, and the gap tests would then measure *lost* data instead of *delayed* data.
+**Verification:** `tests/phase4.sh` test 7 F3a/F3b prints "ThingsBoard acknowledged N PUBLISH … stored readings M".
+
+## [2026-12-20] mosquitto_pub reconnects by itself, bypassing the random delay (FIXED)
+
+**Symptoms:** The Phase 4 prompt expected that in F3b (L1 down 90 s) "mosquitto_pub exits; the loop retries". In the first full test run no `mosquitto_pub exited` line appeared, ThingsBoard's `lastConnectTime` of the Home devices changed at the restore, and in F4 (ThingsBoard restart) all 18 sensors reconnected within the same second (first readings at +0.7 s after the attach for every device, 0 retry delays logged).
+**Cause:** `mosquitto_pub -l` runs libmosquitto's network loop in a background thread, which reconnects by itself about once per second, without exiting and without any random delay. Capture in F3b: at about 55 s the client gave up on the silent connection (no PINGRESP within the keepalive), sent FIN, and opened a new connection after the restore, resending its queued messages. ThingsBoard itself does not drop the session: its `transport.sessions.inactivity_timeout` is 600 s and it does not enforce the MQTT keepalive. mosquitto_pub exits by itself only when it cannot connect at all.
+**Fix:** `sensor.sh` watches the TCP connection once per reading. When the established connection is gone it logs "MQTT connection lost" and stops mosquitto_pub (its PID is recorded through a small `sh -c 'echo $$ …; exec mosquitto_pub'` wrapper). The generator waits in 1 s steps and leaves as soon as mosquitto_pub has exited, so the outer loop's random 2–5 s delay applies to every reconnect. It also logs every new connection ("MQTT connection up"). Trade-off: QoS 1 messages queued in the dead connection are dropped; with server-side timestamps they would mostly be overwritten anyway (entry above).
+**Verification:** `tests/phase4.sh` F4: retry delays between 2 and 5 s logged for all sensors, first readings spread over several seconds; F3b: new mosquitto_pub processes for the 6 Home sensors only.
+
+## [2026-12-20] First connect attempt after a deploy fails with "Error: Bad file descriptor"
+
+**Symptoms:** Each sensor logs `Error: Bad file descriptor` and `mosquitto_pub exited with code 1` once or twice right after `containerlab deploy`.
+**Cause:** The sensors start before OSPF has converged and before `lab/attach-thingsboard.sh` has run, so 10.100.0.10 is unreachable. mosquitto_pub reports a failed TCP connect with this misleading text (same message for an unreachable or non-existent broker address, tested).
+**Fix:** None needed: this is exactly what the outer restart loop is for; the next attempt 2–5 s later succeeds.
+**Verification:** `docker logs clab-iot-home-temperature`: attempt 2 or 3 is followed by "MQTT connection up".
+
+## [2026-12-20] Generated values started at the bottom of their range
+
+**Symptoms:** In the generator check every first `temperature` was 19.0 (the range minimum); other keys also started at a range edge.
+**Cause:** A BusyBox awk difference. In `S[k] = walk(num(k, t), …)` BusyBox creates the (empty) element `S[k]` before it evaluates the right-hand side, so `num()`'s check `(k in S)` was already true and returned 0, which `walk()` clamped to the minimum. GNU awk / mawk say "absent" here; BusyBox says "present" (tested both). (An intermediate guess of a nested-function-call bug was wrong; the test result 19 for `g(f(1), 10, f(k)+1)` was correct.)
+**Fix:** `num()` in `sensors/lib.awk` treats an empty value as missing.
+**Verification:** 18 generators × 720 readings: first values near their targets, 0 of all readings out of range, energy monotonic.
+
+## [2026-12-20] Changed sensor scripts are not picked up by running sensors
+
+**Symptoms:** After copying a new `sensors/sensor.sh` to the server, the running sensors kept the old behaviour.
+**Cause:** A running `sh` keeps the script it started with (the main loop is already parsed), and a single-file bind mount keeps pointing at the old file once an editor or `tar` replaces it with a new file.
+**Fix:** Redeploy after changing sensor code (`containerlab deploy … --reconfigure`, then `lab/attach-thingsboard.sh`). Documented in `docs/deployment.md` section 13.
+**Verification:** After the redeploy every sensor log shows the new "MQTT connection up" lines.
+
 ## [2026-12-20] Router failover tests reported 17-27 s outages after removing management
 
 **Symptoms:** First full `tests/run_all.sh` with the Phase 3 lab: Phase 1 F1 (link down) "longest outage 27.0 s; lost 135 of 150" and Phase 2 test 9 "outage 17.0 s (lost 85 of 100)". Phase 3's failover from a sensor in the same run: 0.2 s.

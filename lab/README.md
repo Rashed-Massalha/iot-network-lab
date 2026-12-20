@@ -2,7 +2,8 @@
 
 `iot.clab.yml` is the whole lab (lab name `iot`). Phase 1: 6 routers and 7 links. Phase 2:
 ThingsBoard attached behind r-cloud. Phase 3: per site a VLAN switch and 6 sensors; no node
-has a management interface (`network-mode: none`), so use `docker exec`.
+has a management interface (`network-mode: none`), so use `docker exec`. Phase 4: the
+sensors send telemetry to ThingsBoard (`sensors/sensor.sh`).
 
 ## Current topology (Phase 3)
 
@@ -45,6 +46,7 @@ Interface-level plan: `docs/design.md`.
 ```bash
 docker build -t iot-lab/switch:1.0 images/switch    # once: local switch image (Phase 3)
 (cd thingsboard && docker compose up -d)            # ThingsBoard must be running first
+scripts/provision_tb.sh                             # ThingsBoard devices + sensor token files, BEFORE deploy (Phase 4)
 containerlab deploy  -t lab/iot.clab.yml            # start (about 10 s; OSPF FULL a few s later)
 lab/attach-thingsboard.sh                           # address + route inside ThingsBoard (rerun after any ThingsBoard restart)
 containerlab inspect -t lab/iot.clab.yml            # list nodes (no management IPs since Phase 3)
@@ -52,6 +54,7 @@ containerlab destroy -t lab/iot.clab.yml --cleanup  # remove routers and links (
 tests/phase1.sh                                     # Phase 1 tests (~3 min; FAILOVER=0 for ~20 s)
 tests/phase2.sh                                     # Phase 2 tests (~3 min; RESTART=0 skips the ThingsBoard restart)
 tests/phase3.sh                                     # Phase 3 tests (~2 min)
+tests/phase4.sh                                     # Phase 4 tests (~12 min; FAILOVER=0 for ~1 min)
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):

@@ -379,3 +379,49 @@ deploy. That is expected (there is no eth0) and harmless.
 
 **Kernel module.** VLAN sub-interfaces need `8021q`. The kernel loads it automatically the
 first time a router creates one (checked 2026-12-20); no sudo needed.
+
+## 13. Sensors sending telemetry, devices and dashboards (Phase 4)
+
+The sensors need their ThingsBoard devices and token files **before** the lab is deployed:
+each sensor bind-mounts `sensors/tokens/<device>.token`, and a missing file would make
+Docker create an empty directory in its place.
+
+**Full start order** (from scratch or after a VM reboot):
+
+```bash
+cd ~/iot-network-lab
+(cd thingsboard && docker compose up -d)                 # 1. ThingsBoard (wait for http://localhost:8080 = 200)
+scripts/provision_tb.sh                                  # 2. profiles, devices, assets, tokens, dashboards (idempotent)
+containerlab deploy -t lab/iot.clab.yml --reconfigure    # 3. the lab; sensors start sending by themselves
+lab/attach-thingsboard.sh                                # 4. ThingsBoard's lab interface
+tests/phase4.sh                                          #    or FAILOVER=0 tests/phase4.sh (~1 min)
+```
+
+Step 2 needs the tenant login in `.env` and `jq`. It prints one line per object (`ok`,
+`created`, `updated`, `written`) and ends with `Done: N changes.`; a second run reports
+`Done: 0 changes.` The token folder must be git-ignored first (it is, in `.gitignore`); the
+script refuses to write tokens otherwise.
+
+**Dashboards** are generated from `sensors/devices.conf` and `sensors/ranges.conf`:
+
+```bash
+python3 thingsboard/dashboards/build_dashboards.py   # rewrites thingsboard/dashboards/*.json
+scripts/provision_tb.sh                              # imports changed files (sha256 in the description)
+python3 tests/check_dashboards.py                    # (with .env loaded) every widget/alias/key resolves
+```
+
+**Changing sensor code** (`sensors/sensor.sh`, `lib.awk`, `types/*.awk`, `ranges.conf`):
+the files are bind-mounted, but a running shell keeps the version it started with, so
+redeploy (`containerlab deploy ... --reconfigure`, then `lab/attach-thingsboard.sh`).
+
+**Logs and hooks:**
+
+```bash
+docker logs --tail 20 clab-iot-home-temperature           # start, connect attempts, "MQTT connection up", exits
+docker exec clab-iot-home-temperature sh -c 'echo "{\"temperature\": 35}" > /tmp/i && mv /tmp/i /tmp/inject.json'
+docker exec clab-iot-home-humidity touch /tmp/pause       # stop sending (connection stays open)
+docker exec clab-iot-home-humidity rm /tmp/pause          # resume
+```
+
+Tokens: never print them. To check that a sensor has one without showing it:
+`test -s sensors/tokens/home-temperature.token && echo present`.

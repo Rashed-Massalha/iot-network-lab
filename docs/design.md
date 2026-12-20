@@ -208,6 +208,107 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
 - inactivity and anomaly alarms
 - no default passwords
 
+## Sensor telemetry (built in Phase 4)
+
+Each sensor container runs `sensors/sensor.sh` (started by `configs/sensors/sensor-init.sh`
+once eth1 is up):
+
+```
+outer loop:  generator (awk, one JSON line every INTERVAL s)  |  mosquitto_pub -l -q 1 -k 30
+             mosquitto_pub exits (or is stopped because its connection is gone)
+               ->  log exit code, wait random 2-5 s, start again
+```
+
+| Setting | Value | Where |
+|---|---|---|
+| Broker | `10.100.0.10:1883` (ThingsBoard, only through the lab routers) | group `sensor` env in `lab/iot.clab.yml` (`MQTT_HOST`, `MQTT_PORT`) |
+| Topic / QoS / keepalive | `v1/devices/me/telemetry`, QoS 1, 30 s | `sensors/sensor.sh` (`MQTT_KEEPALIVE`) |
+| Reading interval | 5 s | group env `INTERVAL` |
+| Client ID | the device name | `-i $DEVICE_NAME` |
+| Identity | access token of the ThingsBoard device (MQTT user name) | `sensors/tokens/<device>.token` (git-ignored, mode 600) bind-mounted read-only to `/run/secrets/token` of that sensor only |
+| Timestamps | set by ThingsBoard on arrival (no `ts` in the payload) | see "Timestamps" below |
+| TLS (Phase 6) | `MQTT_PORT=8883` + `MQTT_CAFILE` (+ `MQTT_CERT`/`MQTT_KEY` for X.509) | env only, no code change |
+
+**Token handling.** `sensor.sh` writes the token (and the TLS options) into a mosquitto_pub
+options file, `/tmp/mqtt/mosquitto_pub` (mode 600, read through `XDG_CONFIG_HOME`), instead
+of passing `-u <token>` on the command line. On the host, `ps` shows the arguments of every
+container process, so a command-line token would be visible to any user of the VM
+(`tests/phase4.sh` test 8 checks that no token appears in `ps`). Each sensor gets only its
+own token file, not the folder.
+
+**Connections.** One TCP connection per sensor, and every reconnect goes through the outer
+loop's random 2-5 s delay:
+- mosquitto_pub exits by itself when it cannot connect (for example during a deploy,
+  before OSPF has converged); a failed connect to an unreachable broker takes about 1 s.
+- A connection that is lost *after* it was up would be re-established by libmosquitto's
+  background thread about 1 s after the broker is back, with no random delay, so all
+  sensors would reconnect at the same instant (measured in Phase 4, F4). So the generator
+  checks the connection once per reading (`netstat`): when the established connection is
+  gone it logs "MQTT connection lost" and stops mosquitto_pub. QoS 1 messages still queued
+  in that dead connection are dropped with it.
+- A connection that is only silent (link cut, TCP still "established") is kept: TCP
+  retransmits, and the queued readings go out when the path is back (F3a). If it stays
+  silent, libmosquitto closes it after about 1.5-2 keepalives (about 55 s) and the rule
+  above applies (F3b).
+Measured behaviour: Phase 4 doc, test 7.
+
+**Timestamps.** ThingsBoard stamps each reading when it arrives. Delayed QoS 1 messages
+that arrive together (after an outage) get the same millisecond and overwrite each other,
+so most readings from an outage are not stored even though ThingsBoard acknowledged them
+(Phase 4, F3a/F3b). Client-side timestamps would keep them; open decision, see the
+Phase 4 doc.
+
+**Hooks** (for demos and tests, `docker exec clab-iot-<device> ...`):
+
+| File | Effect |
+|---|---|
+| `/tmp/inject.json` | the next reading is replaced by this file's JSON (sent once, then the file is deleted). Used for out-of-range demos. Write it atomically: `echo '{...}' > /tmp/i && mv /tmp/i /tmp/inject.json` |
+| `/tmp/pause` | nothing is sent while the file exists; the MQTT connection stays open (keepalive pings only) |
+
+### Value generators
+
+`sensors/lib.awk` + `sensors/types/<type>.awk` (BusyBox awk, run once per reading, state
+kept in `/tmp/sensor.state`). Values follow smooth mean-reverting random walks inside the
+normal range; events (door opening, lights switching, irrigation, refills, gusts) are
+random with the rates below. The Farm irrigation schedule comes from the clock (6 min of
+every 30 min), so moisture, tank level and water flow agree without talking to each other.
+
+| Device | Key(s) | Unit | Normal range | Behaviour |
+|---|---|---|---|---|
+| home-temperature | temperature | °C | 19–26 | slow drift around 22.5 |
+| home-humidity | humidity | %RH | 35–60 | slow drift |
+| home-front-door, home-garage-door | open | 0/1 | 0 or 1 | mostly closed; opens about every 10 min for 10–60 s |
+| home-lights | on, brightness | 0/1, % | brightness 40–100 when on, 0 when off | switches about 4 times per hour |
+| home-power-meter | power, energy | W, kWh | 200–3000; energy only increases | appliances switch on/off; energy = integral of power (starts from hours since 2026-01-01 × 3 kW, so it keeps rising across redeploys) |
+| factory-vibration | vibration | mm/s (RMS) | 0.5–4.5 | noisy around 2 |
+| factory-motor-temp | motorTemp | °C | 45–80 | slow drift around 62 |
+| factory-pressure | pressure | bar | 4–8 | around 6 |
+| factory-flow | flow | L/min | 50–150 | around 100 |
+| factory-gas-leak | gas | ppm | 0–10 | low background, 1–4 |
+| factory-smoke | smoke, obscuration | 0/1, %/m | smoke always 0 (1 only by inject); obscuration < 1 | |
+| farm-moisture | moisture | %VWC | 15–45 | falls slowly, rises during irrigation |
+| farm-soil-ph | ph | pH | 5.8–7.2 | very slow drift |
+| farm-humidity | humidity | %RH | 30–90 | drift |
+| farm-wind-speed | windSpeed | m/s | 0–15 | base wind plus decaying gusts |
+| farm-tank-level | tankLevel | % | 0–100 | drains (faster while irrigating), refills to 100 once below 25 |
+| farm-water-flow | waterFlow | L/min | 0, or 20–40 while irrigating | |
+
+The ranges are the single source in `sensors/ranges.conf` (used by the generators, the
+dashboards and `tests/phase4.sh` test 4); devices are listed in `sensors/devices.conf`.
+
+### ThingsBoard objects (created by `scripts/provision_tb.sh`)
+
+- 16 device profiles, one per sensor type (`temperature`, `humidity`, `door`, ...); the same
+  type at two sites shares one profile (`humidity`: home-humidity and farm-humidity). No
+  alarm rules (Phase 7).
+- 18 devices named like the containers, server attributes `site`, `vlan`, `ip`, `mac`,
+  `sensorType`, `inactivityTimeout` = 30000 ms (6 missed readings).
+- Asset profile `site`, assets `Home`, `Factory`, `Farm`, each with a `Contains` relation
+  to its 6 devices.
+- Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` from
+  `thingsboard/dashboards/*.json` (generated by `build_dashboards.py`).
+- No customers yet (Phase 7).
+
 ## Tools
 
 - **Debug toolbox:** `nicolaka/netshoot:v0.17` (tcpdump, nc, curl, traceroute, nmap, nping;
@@ -221,7 +322,7 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
 - Sensor traffic must cross the lab routers. No lab node (sensors, switches, routers) has a
   management interface, so nothing in the lab can reach the host or ThingsBoard any other way.
 - Sensors keep one persistent MQTT connection each, inside a restart loop with a random
-  2–5 s delay.
+  2–5 s delay (built in Phase 4; see "Sensor telemetry").
 - Routers had a management eth0 until Phase 3 and reached the host's published port 8080
   through it (verified in Phase 2). Phase 3 removed it from every lab node; Phase 5's
   "admin UI from management only" then only has to cover the lab path through r-cloud.
