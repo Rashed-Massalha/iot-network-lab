@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 suites=(base.sh phase0.sh)
 [[ -x phase1.sh ]] && suites+=(phase1.sh)
 [[ -x phase2.sh ]] && suites+=(phase2.sh)
+[[ -x phase3.sh ]] && suites+=(phase3.sh)
 
 declare -A result
 rc=0

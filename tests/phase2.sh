@@ -168,9 +168,11 @@ test_db_private() {
   echo "    nc -zv -w 3 $TB_IP 5432           -> $out"
   echo "$out" | grep -qi "refused" && pass "$TB_IP:5432 closed (connection refused: nothing listens there)" \
                                    || fail "$TB_IP:5432 not refused: $out"
-  out="$(in_ns "$(c r-home)" ping -c 2 -W 1 "$pg_ip" 2>&1 | grep -E 'packets transmitted')"
+  # Phase 2: the router had a management default route, so ping sent packets and got no
+  # reply. From Phase 3 the router has no route at all: "Network unreachable". Both pass.
+  out="$(in_ns "$(c r-home)" ping -c 2 -W 1 "$pg_ip" 2>&1 | grep -E 'packets transmitted|unreachable' | head -1)"
   echo "    ping -c 2 $pg_ip (Postgres Docker IP) -> $out"
-  echo "$out" | grep -q " 0 received" && pass "Postgres Docker IP $pg_ip: no ping reply" \
+  echo "$out" | grep -qE " 0 received|unreachable" && pass "Postgres Docker IP $pg_ip: no ping reply" \
                                       || fail "Postgres Docker IP $pg_ip answers ping: $out"
   out="$(in_ns "$(c r-home)" nc -zv -w 3 "$pg_ip" 5432 2>&1)"
   echo "    nc -zv -w 3 $pg_ip 5432           -> ${out:-<no output: timed out>}"
@@ -178,14 +180,14 @@ test_db_private() {
                                            || pass "Postgres $pg_ip:5432 not reachable from the lab"
   local route; route="$(docker exec "$(c r-home)" ip route get "$pg_ip" 2>&1 | head -1)"
   echo "    (r-home would send $pg_ip via: $route)"
-  # INFO only (no PASS/FAIL): what a router can reach outside the lab path. Routers keep
-  # their management eth0 until a later phase; sensors get none (Phase 3); restricting
-  # 8080 is a Phase 5 measure.
+  # INFO only (no PASS/FAIL): what a router can reach outside the lab path. In Phase 2 the
+  # routers still had a management eth0 and 172.20.20.1:8080 answered; from Phase 3 no lab
+  # node has one (tests/phase3.sh test 9 checks that), so these all fail.
   local tb_ip t mgmt_gw
   tb_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$TB")"
   mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' | awk '{print $1}')"
   echo "    INFO probes from r-home's namespace (not pass/fail):"
-  for t in "$mgmt_gw 8080 host-published UI via mgmt eth0" "$mgmt_gw 1883 host MQTT (bound to 127.0.0.1)" \
+  for t in "$mgmt_gw 8080 host-published UI via mgmt (Phase 2 path)" "$mgmt_gw 1883 host MQTT (bound to 127.0.0.1)" \
            "$tb_ip 8080 ThingsBoard Docker IP" "$TB_IP 8080 ThingsBoard UI through the lab"; do
     set -- $t
     printf '      %-18s %-40s -> %s\n' "$1:$2" "${*:3}" "$(in_ns "$(c r-home)" nc -zv -w 3 "$1" "$2" 2>&1 | tail -1 | sed 's/^nc: //')"
