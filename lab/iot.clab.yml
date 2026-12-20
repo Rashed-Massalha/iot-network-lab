@@ -1,13 +1,17 @@
 # IoT network lab — main containerlab topology (lab name: iot).
 #
 # Phase 1: the 6 FRR routers and the 7 router-to-router links (core routed network).
-# Later phases add to THIS file: ThingsBoard on r-cloud eth3 (Phase 2), switches and
-# sensors on r-home eth2 / r-factory eth3 / r-farm eth2 (Phase 3). Interface numbers
-# are fixed by docs/design.md, so do not renumber.
+# Phase 2: ThingsBoard (the running "thingsboard" container from thingsboard/
+#          docker-compose.yml) attached to r-cloud eth3 as an ext-container node.
+# Later phases add to THIS file: switches and sensors on r-home eth2 / r-factory eth3 /
+# r-farm eth2 (Phase 3). Interface numbers are fixed by docs/design.md, so do not renumber.
 #
-# Deploy:   containerlab deploy  -t lab/iot.clab.yml
+# Start order: ThingsBoard FIRST (docker compose up -d in thingsboard/), then the lab,
+# then lab/attach-thingsboard.sh (address + route inside ThingsBoard).
+# Deploy:   containerlab deploy  -t lab/iot.clab.yml && lab/attach-thingsboard.sh
 # Inspect:  containerlab inspect -t lab/iot.clab.yml
 # Destroy:  containerlab destroy -t lab/iot.clab.yml --cleanup
+#           (ext-container nodes are not managed by containerlab: ThingsBoard keeps running)
 # Router configs: configs/frr/<router>/{frr.conf,daemons,vtysh.conf}, bind-mounted.
 # Container names: clab-iot-<node>, e.g. clab-iot-r-home.
 name: iot
@@ -60,6 +64,14 @@ topology:
         - ../configs/frr/r-cloud/daemons:/etc/frr/daemons
         - ../configs/frr/r-cloud/vtysh.conf:/etc/frr/vtysh.conf
 
+    # ---- cloud subnet (Phase 2) ----
+    # The already-running ThingsBoard container (container_name: thingsboard). containerlab
+    # only plugs a veth (eth1) into it; it does not create, stop or remove it, and gives it
+    # no management interface. PostgreSQL is NOT in the lab.
+    thingsboard:
+      kind: ext-container
+      labels: { graph-level: "4", graph-icon: server }
+
   links:
     # L1  r-home    10.0.0.1/30  <-> r-isp1 10.0.0.2/30   cost 10
     - endpoints: ["r-home:eth1", "r-isp1:eth1"]
@@ -75,3 +87,5 @@ topology:
     - endpoints: ["r-isp1:eth4", "r-cloud:eth1"]
     # L7  r-isp2    10.0.0.25/30 <-> r-cloud 10.0.0.26/30 cost 10
     - endpoints: ["r-isp2:eth4", "r-cloud:eth2"]
+    # Cloud subnet: r-cloud eth3 10.100.0.1/24 <-> ThingsBoard eth1 10.100.0.10/24 (Phase 2)
+    - endpoints: ["r-cloud:eth3", "thingsboard:eth1"]
