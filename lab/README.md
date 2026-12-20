@@ -1,9 +1,9 @@
 # lab/ — the main containerlab topology
 
-`iot.clab.yml` is the whole lab (lab name `iot`). Phase 1 contains the 6 routers and the
-7 links between them; later phases add ThingsBoard, switches and sensors to the same file.
+`iot.clab.yml` is the whole lab (lab name `iot`). Phase 1: 6 routers and 7 links. Phase 2:
+ThingsBoard attached behind r-cloud. Later phases add switches and sensors to the same file.
 
-## Current topology (Phase 1)
+## Current topology (Phase 2)
 
 ```mermaid
 graph TD
@@ -21,17 +21,24 @@ graph TD
   isp1 -. "L5 backup 10.0.0.16/30 · cost 25" .- isp2
   isp1 -- "L6 10.0.0.20/30 · cost 10" --- cloud
   isp2 -- "L7 10.0.0.24/30 · cost 10" --- cloud
+  tb["ThingsBoard (ext-container)<br/>eth1 10.100.0.10"]
+  cloud -- "cloud subnet 10.100.0.0/24 · eth3 passive" --- tb
 ```
+
+PostgreSQL is not in the lab; it stays on ThingsBoard's private Docker network.
 
 Interface-level plan: `docs/design.md`.
 
 ## Commands (run from the repo root, `~/iot-network-lab`)
 
 ```bash
+(cd thingsboard && docker compose up -d)            # ThingsBoard must be running first
 containerlab deploy  -t lab/iot.clab.yml            # start (about 10 s; OSPF FULL a few s later)
+lab/attach-thingsboard.sh                           # address + route inside ThingsBoard (rerun after any ThingsBoard restart)
 containerlab inspect -t lab/iot.clab.yml            # list nodes and management IPs
-containerlab destroy -t lab/iot.clab.yml --cleanup  # stop and remove everything
+containerlab destroy -t lab/iot.clab.yml --cleanup  # remove routers and links (ThingsBoard keeps running)
 tests/phase1.sh                                     # Phase 1 tests (~3 min; FAILOVER=0 for ~20 s)
+tests/phase2.sh                                     # Phase 2 tests (~3 min; RESTART=0 skips the ThingsBoard restart)
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):

@@ -4,6 +4,20 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] tb-node image cannot configure its own lab interface
+
+**Symptoms:** Phase 2 plan option (a) (`cap_add: NET_ADMIN` on ThingsBoard, then `ip addr add` inside it) is not possible: `docker exec thingsboard sh -c 'command -v ip'` finds nothing; `id` shows uid 799 (thingsboard), not root.
+**Cause:** The official tb-node 4.3.1.9 image (Debian 13) ships without iproute2 and runs as a non-root user; NET_ADMIN alone would not help a non-root process without the tool.
+**Fix:** Option (b): `lab/attach-thingsboard.sh` runs a short-lived `nicolaka/netshoot:v0.17` container with `--network container:thingsboard --cap-add NET_ADMIN` to set the address and route. ThingsBoard itself is unchanged and unprivileged.
+**Verification:** `docker run --rm --network container:thingsboard nicolaka/netshoot:v0.17 ip -br -4 addr` shows `eth1 … 10.100.0.10/24`; `tests/phase2.sh` test 3 PASS.
+
+## [2026-12-20] Wait loop aborted while ThingsBoard was being recreated
+
+**Symptoms:** After `docker compose up -d` (container rename), the command that waited for HTTP 200 exited with code 56 and printed nothing more.
+**Cause:** The wait loop ran under `set -e`; while ThingsBoard was starting, `curl` got a connection reset (exit 56) and `set -e` ended the whole script. ThingsBoard was fine.
+**Fix:** Run wait loops without `set -e` (or `curl ... || true`). `tests/phase2.sh` and the deployment guide use a loop that tolerates curl errors.
+**Verification:** Re-ran the loop: HTTP 200 after ~35 s; data fingerprints identical before and after.
+
 ## [2026-12-20] F2: Home rerouted through the Factory site router, not over the L5 backup (FIXED)
 
 **Symptoms:** `tests/phase1.sh` test 6. With L6 (r-isp1 – r-cloud) down, traceroute from r-home's loopback to r-cloud's loopback showed `10.0.0.2 10.0.0.5 10.0.0.10 10.255.0.21` (r-isp1 → **r-factory** → r-isp2 → r-cloud) instead of the planned `10.0.0.2 10.0.0.18 10.255.0.21` (over the L5 backup). Same in "link down" and "silent" mode. Connectivity itself survived.

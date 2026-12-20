@@ -31,6 +31,7 @@ Recorded on 2026-12-20 (Task 1).
 | MQTT test client | `eclipse-mosquitto:2` (mosquitto_pub) |
 | Lab test image | `alpine:3.22` |
 | FRR (routers) | `quay.io/frrouting/frr:10.7.1` (Phase 0) |
+| Debug toolbox | `nicolaka/netshoot:v0.17` (Phase 2; never a lab node) |
 
 ### Pinned container images
 
@@ -42,6 +43,7 @@ docker pull alpine:3.22                    # switches, sensors, smoke test
 docker pull eclipse-mosquitto:2            # mosquitto_pub / mosquitto_sub
 docker pull thingsboard/tb-node:4.3.1.9    # via docker compose pull
 docker pull postgres:18                    # via docker compose pull
+docker pull nicolaka/netshoot:v0.17        # debug toolbox + ThingsBoard attach helper (Phase 2)
 ```
 
 | Image | Tag | Image ID |
@@ -51,6 +53,7 @@ docker pull postgres:18                    # via docker compose pull
 | eclipse-mosquitto | 2 | fa12172a0513 |
 | thingsboard/tb-node | 4.3.1.9 | 3795fa72d86f |
 | postgres | 18 | 5bf055c7e002 |
+| nicolaka/netshoot | v0.17 | 7c6d613e96cb (latest release on 2026-12-20) |
 
 Commands used to collect these:
 
@@ -254,6 +257,7 @@ tests/run_all.sh          # every suite in order: base, phase0, phase1, ... with
 tests/base.sh             # telemetry test + containerlab smoke test
 tests/phase0.sh           # layout, docs, ThingsBoard passwords, pinned images, no secrets in git
 tests/phase1.sh           # core network: OSPF, reachability, paths, F1/F2 failover (~3 min; lab must be up)
+tests/phase2.sh           # ThingsBoard in the lab (~3 min, restarts ThingsBoard once; RESTART=0 to skip)
 ```
 
 ## 10. Core routed network (Phase 1)
@@ -279,6 +283,53 @@ containerlab destroy -t lab/iot.clab.yml --cleanup && containerlab deploy -t lab
 
 After a VM reboot Docker restarts the router containers (`restart=always`), but the
 veth links between them are gone, so OSPF has no neighbours. Recreate the lab:
-`containerlab deploy -t lab/iot.clab.yml --reconfigure` (then `tests/phase1.sh`).
+`containerlab deploy -t lab/iot.clab.yml --reconfigure`, then `lab/attach-thingsboard.sh`
+(from Phase 2; see section 11 for the full start order).
 Viewing the topology graph safely (localhost + SSH tunnel, never `0.0.0.0:50080`):
 see `lab/README.md`.
+
+## 11. ThingsBoard inside the lab (Phase 2)
+
+ThingsBoard (Compose container `thingsboard`) is attached to r-cloud eth3 as a containerlab
+`ext-container` node: eth1 = 10.100.0.10/24, one extra route 10.0.0.0/8 via 10.100.0.1.
+Its default route stays on Docker's network, so PostgreSQL and host access are unchanged.
+The tb-node image has no `ip` tool and runs as a non-root user, so the address and route are
+set from outside by a short-lived netshoot container in ThingsBoard's network namespace
+(`lab/attach-thingsboard.sh`); ThingsBoard gets no extra privileges.
+
+Before using 10.0.0.0/8, check that no Docker network overlaps it:
+
+```bash
+for n in $(docker network ls -q); do docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' $n; done
+# 2026-12-20: bridge 172.17.0.0/16, thingsboard_default 172.18.0.0/16, clab 172.20.20.0/24 -> no overlap
+```
+
+**Start order (from scratch or after a VM reboot):**
+
+```bash
+cd ~/iot-network-lab
+docker pull nicolaka/netshoot:v0.17
+(cd thingsboard && docker compose up -d)                  # 1. ThingsBoard first
+until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080)" = 200 ]; do sleep 5; done
+containerlab deploy -t lab/iot.clab.yml --reconfigure     # 2. lab (needs the running "thingsboard" container)
+lab/attach-thingsboard.sh                                 # 3. address + route inside ThingsBoard
+tests/run_all.sh                                          # optional: everything
+```
+
+**Recovery after ThingsBoard restarts or is recreated** (`docker restart thingsboard`,
+`docker compose up -d` after a compose change, image upgrade): the restart gives it a new
+network namespace, which deletes the veth pair (its eth1 and r-cloud's eth3). Run:
+
+```bash
+lab/attach-thingsboard.sh      # idempotent; prints "already present" for anything that exists
+```
+
+`containerlab destroy -t lab/iot.clab.yml --cleanup` leaves ThingsBoard running (ext-container
+nodes are not managed by containerlab); it only removes eth1.
+
+**Debug toolbox:** run netshoot inside any lab node's namespace, for one command:
+
+```bash
+docker run --rm --network container:clab-iot-r-cloud --cap-add NET_RAW nicolaka/netshoot:v0.17 tcpdump -i eth3 -nn
+docker run --rm --network container:clab-iot-r-home nicolaka/netshoot:v0.17 nc -zv -w 3 10.100.0.10 1883
+```

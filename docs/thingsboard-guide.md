@@ -15,6 +15,8 @@ differently on screen, the menu location is still right.
 | URL | `http://<VM_IP>:8080` — `<VM_IP>` is the VM's Tailscale address. Tailscale must be connected on your PC. |
 | REST API | same host, under `/api/...` (Swagger UI: `http://<VM_IP>:8080/swagger-ui.html`) |
 | MQTT | `127.0.0.1:1883` on the VM only (not reachable from your PC on purpose) |
+| Inside the lab (Phase 2) | `10.100.0.10` behind r-cloud: MQTT `10.100.0.10:1883` for lab routers and (from Phase 4) sensors. See section 5. |
+| Container | `thingsboard` (Compose service `thingsboard-ce`); database container `thingsboard-postgres-1` |
 
 ### Accounts and roles
 
@@ -189,6 +191,8 @@ The project's scripts look things up **by name** and log in with the passwords i
 | Access token of `test-sensor-01` | `.env` `TEST_DEVICE_TOKEN` | Changed in **Manage credentials**: rerun `scripts/create_test_device.sh` to copy the new token into `.env`. |
 | Device profile `default` | the test device | Don't delete it. Adding alarm rules is fine. |
 | Root rule chain | all telemetry storage | Don't edit unless a phase says so; a broken rule chain silently stops saving telemetry. |
+| Container name `thingsboard` | `lab/iot.clab.yml` (ext-container node), `lab/attach-thingsboard.sh` | Don't rename it in `docker-compose.yml`; the lab can no longer attach it. |
+| Restarting / recreating the ThingsBoard container (`docker restart thingsboard`, `docker compose up -d` after a compose change, VM reboot) | the lab link 10.100.0.10 | Always safe for data, but the lab link is lost. Run `lab/attach-thingsboard.sh` afterwards (section 5). |
 
 **Safe** at any time: creating your own dashboards, devices, assets and customers;
 viewing anything; acknowledging or clearing alarms; demo data (Customer A/B/C, the
@@ -199,10 +203,49 @@ alarm rules); they are added to this table as they are created.
 
 ---
 
-## 5. What the project changed in ThingsBoard
+## 5. ThingsBoard and the lab network (Phase 2)
+
+ThingsBoard has two network interfaces:
+
+| Interface | Address | Used by |
+|---|---|---|
+| eth0 | Docker network `thingsboard_default` (172.18.0.0/16), default route | PostgreSQL; the host's port 8080; `127.0.0.1:1883` for the scripts |
+| eth1 | `10.100.0.10/24`, route `10.0.0.0/8 via 10.100.0.1` (r-cloud) | everything inside the lab |
+
+PostgreSQL is **not** in the lab: from the lab, 10.100.0.10:5432 is refused and the
+database's Docker IP does not answer.
+
+**Start order** (after a reboot or from scratch):
+
+```bash
+cd ~/iot-network-lab
+(cd thingsboard && docker compose up -d)          # 1. ThingsBoard first (wait for http://localhost:8080 = 200)
+containerlab deploy -t lab/iot.clab.yml --reconfigure   # 2. the lab (plugs eth1 into ThingsBoard)
+lab/attach-thingsboard.sh                         # 3. address + route inside ThingsBoard
+```
+
+**After ThingsBoard restarts** (or is recreated), its eth1 and r-cloud's eth3 are gone,
+because a container restart creates a new network namespace. Data is never affected. Fix:
+
+```bash
+cd ~/iot-network-lab && lab/attach-thingsboard.sh    # safe to run any time; it only adds what is missing
+```
+
+**Check the attachment:**
+
+```bash
+docker run --rm --network container:thingsboard nicolaka/netshoot:v0.17 sh -c "ip -br -4 addr; ip route"
+docker exec clab-iot-r-home ping -c 3 -I 10.255.0.1 10.100.0.10
+```
+
+Destroying the lab (`containerlab destroy`) does **not** stop or remove ThingsBoard; it
+only removes eth1.
+
+## 6. What the project changed in ThingsBoard
 
 | Phase | Date | Change |
 |---|---|---|
 | Base | 2026-12-20 | Installed with demo data (`LOAD_DEMO=true`). Created device `test-sensor-01` (profile `default`); token in `.env`. |
 | 0 | 2026-12-20 | Replaced the default passwords of sysadmin, tenant and customer with random 24-character ones (in `.env`). Default demo logins now return HTTP 401. |
 | 1 | 2026-12-20 | No ThingsBoard changes (core network only). |
+| 2 | 2026-12-20 | Container renamed to `thingsboard` (recreated; devices, tokens and passwords verified unchanged). Second interface eth1 = 10.100.0.10/24 in the lab with route 10.0.0.0/8 via r-cloud, added from outside by `lab/attach-thingsboard.sh`. No changes to ThingsBoard's own settings, devices or rule chains. |

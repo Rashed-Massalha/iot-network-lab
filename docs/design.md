@@ -67,8 +67,26 @@ can be demonstrated switched off and on.
 | L6 | r-isp1 eth4 10.0.0.21 | r-cloud eth1 10.0.0.22 | 10.0.0.20/30 | 10 |
 | L7 | r-isp2 eth4 10.0.0.25 | r-cloud eth2 10.0.0.26 | 10.0.0.24/30 | 10 |
 
-Reserved: r-home eth2, r-factory eth3, r-farm eth2 (trunks to the site switches, Phase 3);
-r-cloud eth3 (ThingsBoard, Phase 2).
+Reserved: r-home eth2, r-factory eth3, r-farm eth2 (trunks to the site switches, Phase 3).
+
+### Cloud subnet (built in Phase 2)
+
+| Side | Interface | Address |
+|---|---|---|
+| r-cloud | eth3 | 10.100.0.1/24 (OSPF area 0, passive) |
+| ThingsBoard (container `thingsboard`) | eth1 | 10.100.0.10/24 |
+
+- Attached as a containerlab `ext-container` node: the Compose container keeps running
+  outside containerlab's control; containerlab only plugs the veth into it.
+- ThingsBoard gets ONE extra route, `10.0.0.0/8 via 10.100.0.1`. Its default route stays on
+  its Docker network (172.18.0.0/16) for PostgreSQL and host access (8080, 127.0.0.1:1883).
+- PostgreSQL never joins the lab.
+- The address and route are set from outside by `lab/attach-thingsboard.sh` (netshoot in
+  ThingsBoard's namespace with NET_ADMIN); the tb-node image has no `ip` tool and runs as
+  a non-root user, and ThingsBoard gets no extra privileges.
+- Order: ThingsBoard → lab → attach script. Rerun the attach script after any ThingsBoard
+  restart (a new network namespace deletes the link).
+- No host Docker network overlaps 10.0.0.0/8 (checked 2026-12-20).
 
 ### Loopbacks (OSPF router IDs)
 
@@ -130,6 +148,12 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
 - inactivity and anomaly alarms
 - no default passwords
 
+## Tools
+
+- **Debug toolbox:** `nicolaka/netshoot:v0.17` (tcpdump, nc, curl, traceroute, nmap, nping;
+  no hping3). Used as a throwaway container joined to a node's network namespace
+  (`docker run --rm --network container:clab-iot-<node> ...`), never as a lab node.
+
 ## Rules that shape the build (from the security plan)
 
 - Stateful firewalls only on site routers and r-cloud, never on the ISP routers.
@@ -138,3 +162,5 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
   interface, so they cannot reach the host or ThingsBoard any other way.
 - Sensors keep one persistent MQTT connection each, inside a restart loop with a random
   2–5 s delay.
+- Routers still have a management eth0, and through it reach the host's published port 8080
+  (verified in Phase 2). Phase 5's "admin UI from management only" must cover this path.

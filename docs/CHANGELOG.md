@@ -2,6 +2,35 @@
 
 Newest entry first.
 
+## [2026-12-20 16:30] Phase 2: ThingsBoard inside the lab (10.100.0.10 behind r-cloud)
+
+**Summary:** ThingsBoard got a second interface in the lab (10.100.0.10/24 on r-cloud eth3) through a containerlab ext-container node; every router learns the cloud subnet via OSPF and MQTT from the sites crosses the lab routers. PostgreSQL stays private and host access is unchanged. `lab/attach-thingsboard.sh` restores the link after ThingsBoard restarts. Details: `docs/phases/phase-02-cloud-attachment.md`.
+
+**Files added / modified / deleted:**
+- Modified `thingsboard/docker-compose.yml` — `container_name: thingsboard`.
+- Modified `configs/frr/r-cloud/frr.conf` — eth3 10.100.0.1/24, OSPF area 0, passive.
+- Modified `lab/iot.clab.yml` — `thingsboard` ext-container node and link r-cloud:eth3 <-> thingsboard:eth1.
+- Added `lab/attach-thingsboard.sh` — idempotent veth + address + route via netshoot.
+- Added `tests/phase2.sh`; modified `tests/run_all.sh` (runs it).
+- Added `docs/phases/phase-02-cloud-attachment.md`; modified `docs/design.md`, `docs/deployment.md` (netshoot pin, section 11 start order/recovery), `docs/thingsboard-guide.md` (section 5, log), `docs/problems.md`, `docs/phases/README.md`, `lab/README.md`.
+
+**Commands run on the server:**
+```bash
+docker pull nicolaka/netshoot:v0.17
+(cd thingsboard && docker compose up -d)                 # recreate as "thingsboard"; data fingerprints identical
+containerlab destroy -t lab/iot.clab.yml --cleanup && containerlab deploy -t lab/iot.clab.yml
+lab/attach-thingsboard.sh; lab/attach-thingsboard.sh     # 2nd run: nothing to do
+tests/run_all.sh                                         # base 4/4, phase0 28/28, phase1 28/28, phase2 64/64
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && tests/run_all.sh
+docker exec clab-iot-r-farm traceroute -n -s 10.255.0.3 10.100.0.10     # 10.0.0.14 10.0.0.26 10.100.0.10
+```
+
+**Notes / open issues:** After any ThingsBoard restart or a VM reboot run `lab/attach-thingsboard.sh` (order: ThingsBoard → lab → attach). Routers' management eth0 reaches the host's published 8080 (Phase 5). netshoot has no hping3.
+
 ## [2026-12-20 16:20] Phase 1 done: core routed network (L5 cost 25)
 
 **Summary:** Finished Phase 1. After the F2 finding the user chose to lower the L5 backup cost from 100 to 25, so Home (and Farm) fail over across the ISP backup link instead of transiting the Factory site router. All suites pass; failover takes 0.2 s when a link goes down and 3.4 s when it fails silently. Details: `docs/phases/phase-01-core-network.md`.
