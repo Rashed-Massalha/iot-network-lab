@@ -1,0 +1,2325 @@
+{
+ "configuration": {
+  "description": "",
+  "entityAliases": {
+   "050a8fed-823e-5318-b472-13a25451a035": {
+    "alias": "farm-humidity",
+    "filter": {
+     "entityNameFilter": "farm-humidity",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "050a8fed-823e-5318-b472-13a25451a035"
+   },
+   "20554f32-b40d-5c1f-8436-0f0414a8506a": {
+    "alias": "farm-water-flow",
+    "filter": {
+     "entityNameFilter": "farm-water-flow",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "20554f32-b40d-5c1f-8436-0f0414a8506a"
+   },
+   "99672a41-fe28-505b-99e1-ecba7a5a4ad1": {
+    "alias": "farm-moisture",
+    "filter": {
+     "entityNameFilter": "farm-moisture",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "99672a41-fe28-505b-99e1-ecba7a5a4ad1"
+   },
+   "9c878762-af10-5d75-abe6-4f39baec7480": {
+    "alias": "farm-soil-ph",
+    "filter": {
+     "entityNameFilter": "farm-soil-ph",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "9c878762-af10-5d75-abe6-4f39baec7480"
+   },
+   "c75bac32-b222-5a74-85b8-e41c052d4450": {
+    "alias": "Farm devices",
+    "filter": {
+     "entityNameFilter": "farm-",
+     "entityType": "DEVICE",
+     "resolveMultiple": true,
+     "type": "entityName"
+    },
+    "id": "c75bac32-b222-5a74-85b8-e41c052d4450"
+   },
+   "d5791a9e-0ec8-5778-8c5d-f0a74733a89c": {
+    "alias": "farm-tank-level",
+    "filter": {
+     "entityNameFilter": "farm-tank-level",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "d5791a9e-0ec8-5778-8c5d-f0a74733a89c"
+   },
+   "f99bbe7a-6eb9-5cb2-ae3b-93b0bd39c79f": {
+    "alias": "farm-wind-speed",
+    "filter": {
+     "entityNameFilter": "farm-wind-speed",
+     "entityType": "DEVICE",
+     "resolveMultiple": false,
+     "type": "entityName"
+    },
+    "id": "f99bbe7a-6eb9-5cb2-ae3b-93b0bd39c79f"
+   }
+  },
+  "filters": {},
+  "settings": {
+   "showDashboardExport": true,
+   "showDashboardTimewindow": true,
+   "showDashboardsSelect": true,
+   "showEntitiesSelect": true,
+   "showTitle": true,
+   "stateControllerId": "entity",
+   "toolbarAlwaysOpen": true
+  },
+  "states": {
+   "default": {
+    "layouts": {
+     "main": {
+      "gridSettings": {
+       "autoFillHeight": false,
+       "backgroundColor": "#eeeeee",
+       "backgroundSizeMode": "100%",
+       "columns": 24,
+       "margin": 10,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70,
+       "outerMargin": true
+      },
+      "widgets": {
+       "0222f038-55d0-5195-ac34-664015664c23": {
+        "col": 16,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       },
+       "14758de5-966b-5e1c-8fea-3f1220dc4935": {
+        "col": 0,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       },
+       "2892eb0d-7128-5edf-9aee-225bf5eb1c45": {
+        "col": 12,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       },
+       "4fe39f61-a577-5d02-9271-9734fe158475": {
+        "col": 4,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       },
+       "6294670e-1ed7-57ce-82f6-9a8ea2ae47b1": {
+        "col": 16,
+        "row": 3,
+        "sizeX": 8,
+        "sizeY": 6
+       },
+       "729bcac8-eede-57f6-8626-11269a679bf4": {
+        "col": 0,
+        "row": 9,
+        "sizeX": 24,
+        "sizeY": 6
+       },
+       "a8993c14-437c-57be-b893-14fcde8b25c8": {
+        "col": 0,
+        "row": 3,
+        "sizeX": 8,
+        "sizeY": 6
+       },
+       "f01e47b5-8aa1-5fc1-ba5d-a5aee67f749b": {
+        "col": 20,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       },
+       "f6ce6bfe-51cb-5f53-b2a7-6b067c9d0516": {
+        "col": 8,
+        "row": 3,
+        "sizeX": 8,
+        "sizeY": 6
+       },
+       "f910ef11-dd8a-5935-bce8-77c94c1b1b89": {
+        "col": 8,
+        "row": 0,
+        "sizeX": 4,
+        "sizeY": 3
+       }
+      }
+     }
+    },
+    "name": "IoT lab - Farm",
+    "root": true
+   }
+  },
+  "timewindow": {
+   "aggregation": {
+    "limit": 25000,
+    "type": "NONE"
+   },
+   "displayValue": "",
+   "hideAggInterval": false,
+   "hideAggregation": false,
+   "hideInterval": false,
+   "hideTimezone": false,
+   "history": {
+    "historyType": 0,
+    "interval": 5000,
+    "timewindowMs": 3600000
+   },
+   "realtime": {
+    "interval": 5000,
+    "quickInterval": "CURRENT_DAY",
+    "realtimeType": 0,
+    "timewindowMs": 1800000
+   },
+   "selectedTab": 0
+  },
+  "widgets": {
+   "0222f038-55d0-5195-ac34-664015664c23": {
+    "col": 16,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "tank-level: Tank level",
+         "name": "tankLevel",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "%",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "d5791a9e-0ec8-5778-8c5d-f0a74733a89c",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "water",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-tank-level: Tank level",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "%",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "0222f038-55d0-5195-ac34-664015664c23",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   },
+   "14758de5-966b-5e1c-8fea-3f1220dc4935": {
+    "col": 0,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "moisture: Soil moisture",
+         "name": "moisture",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "%VWC",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "99672a41-fe28-505b-99e1-ecba7a5a4ad1",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "grass",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-moisture: Soil moisture",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "%VWC",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "14758de5-966b-5e1c-8fea-3f1220dc4935",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   },
+   "2892eb0d-7128-5edf-9aee-225bf5eb1c45": {
+    "col": 12,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "wind-speed: Wind speed",
+         "name": "windSpeed",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "m/s",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "f99bbe7a-6eb9-5cb2-ae3b-93b0bd39c79f",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "air",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-wind-speed: Wind speed",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "m/s",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "2892eb0d-7128-5edf-9aee-225bf5eb1c45",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   },
+   "4fe39f61-a577-5d02-9271-9734fe158475": {
+    "col": 4,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 2,
+         "label": "soil-ph: Soil pH",
+         "name": "ph",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "pH",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "9c878762-af10-5d75-abe6-4f39baec7480",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 2,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "science",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-soil-ph: Soil pH",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "pH",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "4fe39f61-a577-5d02-9271-9734fe158475",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   },
+   "6294670e-1ed7-57ce-82f6-9a8ea2ae47b1": {
+    "col": 16,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "farm-tank-level: Tank level",
+         "name": "tankLevel",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "default"
+         },
+         "type": "timeseries",
+         "units": "%",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "d5791a9e-0ec8-5778-8c5d-f0a74733a89c",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      },
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#ff9800",
+         "decimals": 1,
+         "label": "farm-water-flow: Water flow",
+         "name": "waterFlow",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "right"
+         },
+         "type": "timeseries",
+         "units": "L/min",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "20554f32-b40d-5c1f-8436-0f0414a8506a",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": "#1F6BDD",
+     "iconSize": "0px",
+     "margin": "0px",
+     "mobileHeight": null,
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "animation": {
+       "animation": true,
+       "animationDelay": 0,
+       "animationDelayUpdate": 0,
+       "animationDuration": 500,
+       "animationDurationUpdate": 300,
+       "animationEasing": "cubicOut",
+       "animationEasingUpdate": "cubicOut",
+       "animationThreshold": 2000
+      },
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dataZoom": true,
+      "legendConfig": {
+       "direction": "column",
+       "position": "top",
+       "showAvg": true,
+       "showLatest": false,
+       "showMax": false,
+       "showMin": false,
+       "showTotal": false,
+       "sortDataKeys": false
+      },
+      "legendLabelColor": "rgba(0, 0, 0, 0.76)",
+      "legendLabelFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "noAggregationBarWidthSettings": {
+       "barWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "groupWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "strategy": "group"
+      },
+      "padding": "12px",
+      "showLegend": true,
+      "showTooltip": true,
+      "stack": false,
+      "thresholds": [],
+      "tooltipBackgroundBlur": 4,
+      "tooltipBackgroundColor": "rgba(255, 255, 255, 0.76)",
+      "tooltipDateColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipDateFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 11,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "tooltipDateFormat": {
+       "auto": true,
+       "autoDateFormatSettings": {},
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": false
+      },
+      "tooltipDateInterval": true,
+      "tooltipShowDate": true,
+      "tooltipTrigger": "axis",
+      "tooltipValueColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipValueFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "xAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "bottom",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 10,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "ticksFormat": {}
+      },
+      "yAxes": {
+       "default": {
+        "decimals": 0,
+        "id": "default",
+        "label": "%",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 0,
+        "position": "left",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "%"
+       },
+       "right": {
+        "decimals": 0,
+        "id": "right",
+        "label": "L/min",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 1,
+        "position": "right",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "L/min"
+       }
+      },
+      "yAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "left",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)"
+      }
+     },
+     "showTitle": true,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": "rgba(0, 0, 0, 0.38)",
+      "displayTypePrefix": true,
+      "font": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "icon": null,
+      "iconPosition": "left",
+      "iconSize": "24px",
+      "showIcon": false
+     },
+     "title": "Irrigation (VLAN 30)",
+     "titleColor": "rgba(0, 0, 0, 0.87)",
+     "titleFont": {
+      "family": "Roboto",
+      "lineHeight": "24px",
+      "size": 16,
+      "sizeUnit": "px",
+      "style": "normal",
+      "weight": "500"
+     },
+     "titleIcon": "thermostat",
+     "titleStyle": null,
+     "titleTooltip": "",
+     "units": null,
+     "useDashboardTimewindow": true,
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "6294670e-1ed7-57ce-82f6-9a8ea2ae47b1",
+    "row": 3,
+    "sizeX": 8,
+    "sizeY": 6,
+    "type": "timeseries",
+    "typeFullFqn": "system.time_series_chart"
+   },
+   "729bcac8-eede-57f6-8626-11269a679bf4": {
+    "col": 0,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "Status",
+         "name": "active",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "return (value === true || value === 'true') ? '<span style=\"color:#2e7d32;font-weight:500\">&#9679; active</span>' : '<span style=\"color:#c62828;font-weight:500\">&#9679; inactive</span>';",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": true,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        },
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "Last activity",
+         "name": "lastActivityTime",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "return value ? new Date(Number(value)).toLocaleString() : '';",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": true,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        },
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "Type",
+         "name": "sensorType",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": false,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        },
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "VLAN",
+         "name": "vlan",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": false,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        },
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "IP",
+         "name": "ip",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": false,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        },
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": null,
+         "label": "MAC",
+         "name": "mac",
+         "postFuncBody": null,
+         "settings": {
+          "cellContentFunction": "",
+          "cellStyleFunction": "",
+          "columnWidth": "0px",
+          "useCellContentFunction": false,
+          "useCellStyleFunction": false
+         },
+         "type": "attribute",
+         "units": null,
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "c75bac32-b222-5a74-85b8-e41c052d4450",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": null,
+     "padding": "4px",
+     "settings": {
+      "defaultPageSize": 20,
+      "defaultSortOrder": "entityName",
+      "displayEntityLabel": true,
+      "displayEntityName": true,
+      "displayEntityType": false,
+      "displayPagination": true,
+      "enableSearch": true,
+      "enableSelectColumnDisplay": true,
+      "enableStickyAction": true,
+      "enableStickyHeader": true,
+      "entitiesTitle": "Farm devices",
+      "entityLabelColumnTitle": "Label",
+      "entityNameColumnTitle": "Device",
+      "pageStepCount": 3,
+      "pageStepIncrement": 10,
+      "reserveSpaceForHiddenAction": "true",
+      "useRowStyleFunction": false
+     },
+     "showLegend": false,
+     "showTitle": true,
+     "showTitleIcon": false,
+     "title": "Farm devices",
+     "titleIcon": "list",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400,
+      "padding": "5px 10px 5px 10px"
+     }
+    },
+    "id": "729bcac8-eede-57f6-8626-11269a679bf4",
+    "row": 9,
+    "sizeX": 24,
+    "sizeY": 6,
+    "type": "latest",
+    "typeFullFqn": "system.cards.entities_table"
+   },
+   "a8993c14-437c-57be-b893-14fcde8b25c8": {
+    "col": 0,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "farm-moisture: Soil moisture",
+         "name": "moisture",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "default"
+         },
+         "type": "timeseries",
+         "units": "%VWC",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "99672a41-fe28-505b-99e1-ecba7a5a4ad1",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      },
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#ff9800",
+         "decimals": 2,
+         "label": "farm-soil-ph: Soil pH",
+         "name": "ph",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "right"
+         },
+         "type": "timeseries",
+         "units": "pH",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "9c878762-af10-5d75-abe6-4f39baec7480",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": "#1F6BDD",
+     "iconSize": "0px",
+     "margin": "0px",
+     "mobileHeight": null,
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "animation": {
+       "animation": true,
+       "animationDelay": 0,
+       "animationDelayUpdate": 0,
+       "animationDuration": 500,
+       "animationDurationUpdate": 300,
+       "animationEasing": "cubicOut",
+       "animationEasingUpdate": "cubicOut",
+       "animationThreshold": 2000
+      },
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dataZoom": true,
+      "legendConfig": {
+       "direction": "column",
+       "position": "top",
+       "showAvg": true,
+       "showLatest": false,
+       "showMax": false,
+       "showMin": false,
+       "showTotal": false,
+       "sortDataKeys": false
+      },
+      "legendLabelColor": "rgba(0, 0, 0, 0.76)",
+      "legendLabelFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "noAggregationBarWidthSettings": {
+       "barWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "groupWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "strategy": "group"
+      },
+      "padding": "12px",
+      "showLegend": true,
+      "showTooltip": true,
+      "stack": false,
+      "thresholds": [],
+      "tooltipBackgroundBlur": 4,
+      "tooltipBackgroundColor": "rgba(255, 255, 255, 0.76)",
+      "tooltipDateColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipDateFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 11,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "tooltipDateFormat": {
+       "auto": true,
+       "autoDateFormatSettings": {},
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": false
+      },
+      "tooltipDateInterval": true,
+      "tooltipShowDate": true,
+      "tooltipTrigger": "axis",
+      "tooltipValueColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipValueFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "xAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "bottom",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 10,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "ticksFormat": {}
+      },
+      "yAxes": {
+       "default": {
+        "decimals": 0,
+        "id": "default",
+        "label": "%VWC",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 0,
+        "position": "left",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "%VWC"
+       },
+       "right": {
+        "decimals": 0,
+        "id": "right",
+        "label": "pH",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 1,
+        "position": "right",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "pH"
+       }
+      },
+      "yAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "left",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)"
+      }
+     },
+     "showTitle": true,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": "rgba(0, 0, 0, 0.38)",
+      "displayTypePrefix": true,
+      "font": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "icon": null,
+      "iconPosition": "left",
+      "iconSize": "24px",
+      "showIcon": false
+     },
+     "title": "Soil (VLAN 10)",
+     "titleColor": "rgba(0, 0, 0, 0.87)",
+     "titleFont": {
+      "family": "Roboto",
+      "lineHeight": "24px",
+      "size": 16,
+      "sizeUnit": "px",
+      "style": "normal",
+      "weight": "500"
+     },
+     "titleIcon": "thermostat",
+     "titleStyle": null,
+     "titleTooltip": "",
+     "units": null,
+     "useDashboardTimewindow": true,
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "a8993c14-437c-57be-b893-14fcde8b25c8",
+    "row": 3,
+    "sizeX": 8,
+    "sizeY": 6,
+    "type": "timeseries",
+    "typeFullFqn": "system.time_series_chart"
+   },
+   "f01e47b5-8aa1-5fc1-ba5d-a5aee67f749b": {
+    "col": 20,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "water-flow: Water flow",
+         "name": "waterFlow",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "L/min",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "20554f32-b40d-5c1f-8436-0f0414a8506a",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "shower",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-water-flow: Water flow",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "L/min",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "f01e47b5-8aa1-5fc1-ba5d-a5aee67f749b",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   },
+   "f6ce6bfe-51cb-5f53-b2a7-6b067c9d0516": {
+    "col": 8,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "farm-humidity: Humidity",
+         "name": "humidity",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "default"
+         },
+         "type": "timeseries",
+         "units": "%RH",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "050a8fed-823e-5318-b472-13a25451a035",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      },
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#ff9800",
+         "decimals": 1,
+         "label": "farm-wind-speed: Wind speed",
+         "name": "windSpeed",
+         "postFuncBody": null,
+         "settings": {
+          "yAxisId": "right"
+         },
+         "type": "timeseries",
+         "units": "m/s",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "f99bbe7a-6eb9-5cb2-ae3b-93b0bd39c79f",
+       "filterId": null,
+       "latestDataKeys": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": "#1F6BDD",
+     "iconSize": "0px",
+     "margin": "0px",
+     "mobileHeight": null,
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "animation": {
+       "animation": true,
+       "animationDelay": 0,
+       "animationDelayUpdate": 0,
+       "animationDuration": 500,
+       "animationDurationUpdate": 300,
+       "animationEasing": "cubicOut",
+       "animationEasingUpdate": "cubicOut",
+       "animationThreshold": 2000
+      },
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dataZoom": true,
+      "legendConfig": {
+       "direction": "column",
+       "position": "top",
+       "showAvg": true,
+       "showLatest": false,
+       "showMax": false,
+       "showMin": false,
+       "showTotal": false,
+       "sortDataKeys": false
+      },
+      "legendLabelColor": "rgba(0, 0, 0, 0.76)",
+      "legendLabelFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "noAggregationBarWidthSettings": {
+       "barWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "groupWidth": {
+        "absoluteWidth": 1000,
+        "relative": true,
+        "relativeWidth": 2
+       },
+       "strategy": "group"
+      },
+      "padding": "12px",
+      "showLegend": true,
+      "showTooltip": true,
+      "stack": false,
+      "thresholds": [],
+      "tooltipBackgroundBlur": 4,
+      "tooltipBackgroundColor": "rgba(255, 255, 255, 0.76)",
+      "tooltipDateColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipDateFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 11,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "tooltipDateFormat": {
+       "auto": true,
+       "autoDateFormatSettings": {},
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": false
+      },
+      "tooltipDateInterval": true,
+      "tooltipShowDate": true,
+      "tooltipTrigger": "axis",
+      "tooltipValueColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipValueFont": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "xAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "bottom",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 10,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "ticksFormat": {}
+      },
+      "yAxes": {
+       "default": {
+        "decimals": 0,
+        "id": "default",
+        "label": "%RH",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 0,
+        "position": "left",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "%RH"
+       },
+       "right": {
+        "decimals": 0,
+        "id": "right",
+        "label": "m/s",
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "labelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600"
+        },
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "order": 1,
+        "position": "right",
+        "show": true,
+        "showLine": true,
+        "showSplitLines": true,
+        "showTickLabels": true,
+        "showTicks": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "tickLabelFont": {
+         "family": "Roboto",
+         "lineHeight": "1",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400"
+        },
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "units": "m/s"
+       }
+      },
+      "yAxis": {
+       "label": "",
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "labelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600"
+       },
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "position": "left",
+       "show": true,
+       "showLine": true,
+       "showSplitLines": true,
+       "showTickLabels": true,
+       "showTicks": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "tickLabelFont": {
+        "family": "Roboto",
+        "lineHeight": "1",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400"
+       },
+       "ticksColor": "rgba(0, 0, 0, 0.54)"
+      }
+     },
+     "showTitle": true,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": "rgba(0, 0, 0, 0.38)",
+      "displayTypePrefix": true,
+      "font": {
+       "family": "Roboto",
+       "lineHeight": "16px",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400"
+      },
+      "icon": null,
+      "iconPosition": "left",
+      "iconSize": "24px",
+      "showIcon": false
+     },
+     "title": "Weather (VLAN 20)",
+     "titleColor": "rgba(0, 0, 0, 0.87)",
+     "titleFont": {
+      "family": "Roboto",
+      "lineHeight": "24px",
+      "size": 16,
+      "sizeUnit": "px",
+      "style": "normal",
+      "weight": "500"
+     },
+     "titleIcon": "thermostat",
+     "titleStyle": null,
+     "titleTooltip": "",
+     "units": null,
+     "useDashboardTimewindow": true,
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "f6ce6bfe-51cb-5f53-b2a7-6b067c9d0516",
+    "row": 3,
+    "sizeX": 8,
+    "sizeY": 6,
+    "type": "timeseries",
+    "typeFullFqn": "system.time_series_chart"
+   },
+   "f910ef11-dd8a-5935-bce8-77c94c1b1b89": {
+    "col": 8,
+    "config": {
+     "actions": {},
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "borderRadius": "0px",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "datasources": [
+      {
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       },
+       "dataKeys": [
+        {
+         "_hash": 0.5,
+         "aggregationType": null,
+         "color": "#2196f3",
+         "decimals": 1,
+         "label": "humidity: Humidity",
+         "name": "humidity",
+         "postFuncBody": null,
+         "settings": {},
+         "type": "timeseries",
+         "units": "%RH",
+         "usePostProcessing": null
+        }
+       ],
+       "entityAliasId": "050a8fed-823e-5318-b472-13a25451a035",
+       "filterId": null,
+       "name": null,
+       "type": "entity"
+      }
+     ],
+     "decimals": 1,
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "14px",
+     "margin": "0px",
+     "noDataDisplayMessage": "",
+     "padding": "0px",
+     "pageSize": 1024,
+     "settings": {
+      "background": {
+       "color": "#fff",
+       "overlay": {
+        "blur": 3,
+        "color": "rgba(255,255,255,0.72)",
+        "enabled": false
+       },
+       "type": "color"
+      },
+      "dateColor": {
+       "color": "rgba(0, 0, 0, 0.38)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "dateFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "dateFormat": {
+       "custom": false,
+       "format": null,
+       "lastUpdateAgo": true
+      },
+      "icon": "water_drop",
+      "iconColor": {
+       "color": "#5469FF",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "iconSize": 40,
+      "iconSizeUnit": "px",
+      "labelColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "var temperature = value;\nif (typeof temperature !== undefined) {\n  var percent = (temperature + 60)/120 * 100;\n  return tinycolor.mix('blue', 'red', percent).toHexString();\n}\nreturn 'blue';",
+       "type": "constant"
+      },
+      "labelFont": {
+       "family": "Roboto",
+       "size": 13,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      },
+      "labelPosition": "top",
+      "layout": "square",
+      "showDate": true,
+      "showIcon": true,
+      "showLabel": true,
+      "valueColor": {
+       "color": "rgba(0, 0, 0, 0.87)",
+       "colorFunction": "",
+       "type": "constant"
+      },
+      "valueFont": {
+       "family": "Roboto",
+       "size": 34,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500"
+      }
+     },
+     "showLegend": false,
+     "showTitle": false,
+     "showTitleIcon": false,
+     "timewindowStyle": {
+      "color": null,
+      "font": {
+       "family": null,
+       "lineHeight": "1",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": null,
+       "weight": null
+      },
+      "icon": "query_builder",
+      "iconPosition": "left",
+      "iconSize": "14px",
+      "showIcon": true
+     },
+     "title": "farm-humidity: Humidity",
+     "titleFont": {
+      "family": null,
+      "lineHeight": "1.6",
+      "size": 12,
+      "sizeUnit": "px",
+      "style": null,
+      "weight": null
+     },
+     "titleIcon": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "titleTooltip": "",
+     "units": "%RH",
+     "widgetCss": "",
+     "widgetStyle": {}
+    },
+    "id": "f910ef11-dd8a-5935-bce8-77c94c1b1b89",
+    "row": 0,
+    "sizeX": 4,
+    "sizeY": 3,
+    "type": "latest",
+    "typeFullFqn": "system.cards.value_card"
+   }
+  }
+ },
+ "title": "IoT lab - Farm"
+}
