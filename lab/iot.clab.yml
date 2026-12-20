@@ -3,54 +3,87 @@
 # Phase 1: the 6 FRR routers and the 7 router-to-router links (core routed network).
 # Phase 2: ThingsBoard (the running "thingsboard" container from thingsboard/
 #          docker-compose.yml) attached to r-cloud eth3 as an ext-container node.
-# Later phases add to THIS file: switches and sensors on r-home eth2 / r-factory eth3 /
-# r-farm eth2 (Phase 3). Interface numbers are fixed by docs/design.md, so do not renumber.
+# Phase 3: per site one VLAN switch (sw-*) and 6 sensors in VLANs 10/20/30; switch eth7 is
+#          an 802.1Q trunk to the site router (r-home eth2, r-factory eth3, r-farm eth2),
+#          which routes between the VLANs with sub-interfaces (eth2.10 ...).
+#          No lab node has a management interface (network-mode: none): the lab's only
+#          path to the host is ThingsBoard's own Docker network. Use docker exec.
+# Interface numbers are fixed by docs/design.md, so do not renumber. Switch eth8+ are
+# reserved for Phase 5 spare-port demos.
 #
 # Start order: ThingsBoard FIRST (docker compose up -d in thingsboard/), then the lab,
 # then lab/attach-thingsboard.sh (address + route inside ThingsBoard).
+# Needs the local switch image: docker build -t iot-lab/switch:1.0 images/switch
 # Deploy:   containerlab deploy  -t lab/iot.clab.yml && lab/attach-thingsboard.sh
 # Inspect:  containerlab inspect -t lab/iot.clab.yml
 # Destroy:  containerlab destroy -t lab/iot.clab.yml --cleanup
 #           (ext-container nodes are not managed by containerlab: ThingsBoard keeps running)
-# Router configs: configs/frr/<router>/{frr.conf,daemons,vtysh.conf}, bind-mounted.
-# Container names: clab-iot-<node>, e.g. clab-iot-r-home.
+# Configs (bind-mounted): routers configs/frr/<router>/, switches configs/switches/,
+# sensors configs/sensors/. Container names: clab-iot-<node>, e.g. clab-iot-home-lights.
 name: iot
 
 topology:
   defaults:
     kind: linux
-    image: quay.io/frrouting/frr:10.7.1
+
+  groups:
+    router:
+      image: quay.io/frrouting/frr:10.7.1
+    switch:
+      image: iot-lab/switch:1.0     # local build: images/switch/Dockerfile
+      network-mode: none
+      cmd: sh /config/vlan-switch.sh /config/ports.conf
+      labels: { graph-level: "2", graph-icon: switch }
+    sensor:
+      image: eclipse-mosquitto:2    # mosquitto_pub + BusyBox; telemetry loop in Phase 4
+      network-mode: none
+      cmd: sh /config/sensor-init.sh
+      labels: { graph-level: "1", graph-icon: host }
 
   nodes:
-    # ---- site routers (firewalls from Phase 5) ----
+    # ---- site routers (router-on-a-stick; firewalls from Phase 5) ----
     r-home:
-      labels: { graph-level: "1", graph-icon: router }
+      group: router
+      labels: { graph-level: "3", graph-icon: router }
       binds:
         - ../configs/frr/r-home/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-home/daemons:/etc/frr/daemons
         - ../configs/frr/r-home/vtysh.conf:/etc/frr/vtysh.conf
+        - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+      exec:
+        - sh /config/vlan-subifs.sh eth2 10 20 30
     r-factory:
-      labels: { graph-level: "1", graph-icon: router }
+      group: router
+      labels: { graph-level: "3", graph-icon: router }
       binds:
         - ../configs/frr/r-factory/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-factory/daemons:/etc/frr/daemons
         - ../configs/frr/r-factory/vtysh.conf:/etc/frr/vtysh.conf
+        - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+      exec:
+        - sh /config/vlan-subifs.sh eth3 10 20 30
     r-farm:
-      labels: { graph-level: "1", graph-icon: router }
+      group: router
+      labels: { graph-level: "3", graph-icon: router }
       binds:
         - ../configs/frr/r-farm/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-farm/daemons:/etc/frr/daemons
         - ../configs/frr/r-farm/vtysh.conf:/etc/frr/vtysh.conf
+        - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+      exec:
+        - sh /config/vlan-subifs.sh eth2 10 20 30
 
     # ---- ISP core (never firewalled) ----
     r-isp1:
-      labels: { graph-level: "2", graph-icon: router }
+      group: router
+      labels: { graph-level: "4", graph-icon: router }
       binds:
         - ../configs/frr/r-isp1/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-isp1/daemons:/etc/frr/daemons
         - ../configs/frr/r-isp1/vtysh.conf:/etc/frr/vtysh.conf
     r-isp2:
-      labels: { graph-level: "2", graph-icon: router }
+      group: router
+      labels: { graph-level: "4", graph-icon: router }
       binds:
         - ../configs/frr/r-isp2/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-isp2/daemons:/etc/frr/daemons
@@ -58,7 +91,8 @@ topology:
 
     # ---- cloud edge (firewall from Phase 5) ----
     r-cloud:
-      labels: { graph-level: "3", graph-icon: router }
+      group: router
+      labels: { graph-level: "5", graph-icon: router }
       binds:
         - ../configs/frr/r-cloud/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-cloud/daemons:/etc/frr/daemons
@@ -70,7 +104,100 @@ topology:
     # no management interface. PostgreSQL is NOT in the lab.
     thingsboard:
       kind: ext-container
-      labels: { graph-level: "4", graph-icon: server }
+      labels: { graph-level: "6", graph-icon: server }
+
+    # ---- Home site (10.1.<vlan>.0/24) ----
+    sw-home:
+      group: switch
+      binds:
+        - ../configs/switches/vlan-switch.sh:/config/vlan-switch.sh:ro
+        - ../configs/switches/sw-home.conf:/config/ports.conf:ro
+    home-temperature:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.10.11/24, SENSOR_GW: 10.1.10.1 }   # VLAN 10 (climate)
+    home-humidity:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.10.12/24, SENSOR_GW: 10.1.10.1 }   # VLAN 10 (climate)
+    home-front-door:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.20.11/24, SENSOR_GW: 10.1.20.1 }   # VLAN 20 (security)
+    home-garage-door:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.20.12/24, SENSOR_GW: 10.1.20.1 }   # VLAN 20 (security)
+    home-lights:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.30.11/24, SENSOR_GW: 10.1.30.1 }   # VLAN 30 (utilities)
+    home-power-meter:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.1.30.12/24, SENSOR_GW: 10.1.30.1 }   # VLAN 30 (utilities)
+
+    # ---- Factory site (10.2.<vlan>.0/24) ----
+    sw-factory:
+      group: switch
+      binds:
+        - ../configs/switches/vlan-switch.sh:/config/vlan-switch.sh:ro
+        - ../configs/switches/sw-factory.conf:/config/ports.conf:ro
+    factory-vibration:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.10.11/24, SENSOR_GW: 10.2.10.1 }   # VLAN 10 (machines)
+    factory-motor-temp:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.10.12/24, SENSOR_GW: 10.2.10.1 }   # VLAN 10 (machines)
+    factory-pressure:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.20.11/24, SENSOR_GW: 10.2.20.1 }   # VLAN 20 (process)
+    factory-flow:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.20.12/24, SENSOR_GW: 10.2.20.1 }   # VLAN 20 (process)
+    factory-gas-leak:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.30.11/24, SENSOR_GW: 10.2.30.1 }   # VLAN 30 (safety)
+    factory-smoke:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.2.30.12/24, SENSOR_GW: 10.2.30.1 }   # VLAN 30 (safety)
+
+    # ---- Farm site (10.3.<vlan>.0/24) ----
+    sw-farm:
+      group: switch
+      binds:
+        - ../configs/switches/vlan-switch.sh:/config/vlan-switch.sh:ro
+        - ../configs/switches/sw-farm.conf:/config/ports.conf:ro
+    farm-moisture:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.10.11/24, SENSOR_GW: 10.3.10.1 }   # VLAN 10 (soil)
+    farm-soil-ph:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.10.12/24, SENSOR_GW: 10.3.10.1 }   # VLAN 10 (soil)
+    farm-humidity:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.20.11/24, SENSOR_GW: 10.3.20.1 }   # VLAN 20 (weather)
+    farm-wind-speed:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.20.12/24, SENSOR_GW: 10.3.20.1 }   # VLAN 20 (weather)
+    farm-tank-level:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.30.11/24, SENSOR_GW: 10.3.30.1 }   # VLAN 30 (irrigation)
+    farm-water-flow:
+      group: sensor
+      binds: [ ../configs/sensors/sensor-init.sh:/config/sensor-init.sh:ro ]
+      env: { SENSOR_IP: 10.3.30.12/24, SENSOR_GW: 10.3.30.1 }   # VLAN 30 (irrigation)
 
   links:
     # L1  r-home    10.0.0.1/30  <-> r-isp1 10.0.0.2/30   cost 10
@@ -89,3 +216,114 @@ topology:
     - endpoints: ["r-isp2:eth4", "r-cloud:eth2"]
     # Cloud subnet: r-cloud eth3 10.100.0.1/24 <-> ThingsBoard eth1 10.100.0.10/24 (Phase 2)
     - endpoints: ["r-cloud:eth3", "thingsboard:eth1"]
+
+    # ---- Home site (Phase 3): trunk + access ports. Fixed MACs: docs/design.md ----
+    # Trunk: sw-home eth7 <-> r-home eth2 (VLANs 10, 20, 30 tagged; gateway MAC 02:00:01:00:00:01)
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth7 }
+        - { node: r-home, interface: eth2, mac: "02:00:01:00:00:01" }
+    # home-temperature: VLAN 10, 10.1.10.11
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth1 }
+        - { node: home-temperature, interface: eth1, mac: "02:00:01:10:00:11" }
+    # home-humidity: VLAN 10, 10.1.10.12
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth2 }
+        - { node: home-humidity, interface: eth1, mac: "02:00:01:10:00:12" }
+    # home-front-door: VLAN 20, 10.1.20.11
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth3 }
+        - { node: home-front-door, interface: eth1, mac: "02:00:01:20:00:11" }
+    # home-garage-door: VLAN 20, 10.1.20.12
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth4 }
+        - { node: home-garage-door, interface: eth1, mac: "02:00:01:20:00:12" }
+    # home-lights: VLAN 30, 10.1.30.11
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth5 }
+        - { node: home-lights, interface: eth1, mac: "02:00:01:30:00:11" }
+    # home-power-meter: VLAN 30, 10.1.30.12
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth6 }
+        - { node: home-power-meter, interface: eth1, mac: "02:00:01:30:00:12" }
+
+    # ---- Factory site (Phase 3): trunk + access ports. Fixed MACs: docs/design.md ----
+    # Trunk: sw-factory eth7 <-> r-factory eth3 (VLANs 10, 20, 30 tagged; gateway MAC 02:00:02:00:00:01)
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth7 }
+        - { node: r-factory, interface: eth3, mac: "02:00:02:00:00:01" }
+    # factory-vibration: VLAN 10, 10.2.10.11
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth1 }
+        - { node: factory-vibration, interface: eth1, mac: "02:00:02:10:00:11" }
+    # factory-motor-temp: VLAN 10, 10.2.10.12
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth2 }
+        - { node: factory-motor-temp, interface: eth1, mac: "02:00:02:10:00:12" }
+    # factory-pressure: VLAN 20, 10.2.20.11
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth3 }
+        - { node: factory-pressure, interface: eth1, mac: "02:00:02:20:00:11" }
+    # factory-flow: VLAN 20, 10.2.20.12
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth4 }
+        - { node: factory-flow, interface: eth1, mac: "02:00:02:20:00:12" }
+    # factory-gas-leak: VLAN 30, 10.2.30.11
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth5 }
+        - { node: factory-gas-leak, interface: eth1, mac: "02:00:02:30:00:11" }
+    # factory-smoke: VLAN 30, 10.2.30.12
+    - type: veth
+      endpoints:
+        - { node: sw-factory, interface: eth6 }
+        - { node: factory-smoke, interface: eth1, mac: "02:00:02:30:00:12" }
+
+    # ---- Farm site (Phase 3): trunk + access ports. Fixed MACs: docs/design.md ----
+    # Trunk: sw-farm eth7 <-> r-farm eth2 (VLANs 10, 20, 30 tagged; gateway MAC 02:00:03:00:00:01)
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth7 }
+        - { node: r-farm, interface: eth2, mac: "02:00:03:00:00:01" }
+    # farm-moisture: VLAN 10, 10.3.10.11
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth1 }
+        - { node: farm-moisture, interface: eth1, mac: "02:00:03:10:00:11" }
+    # farm-soil-ph: VLAN 10, 10.3.10.12
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth2 }
+        - { node: farm-soil-ph, interface: eth1, mac: "02:00:03:10:00:12" }
+    # farm-humidity: VLAN 20, 10.3.20.11
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth3 }
+        - { node: farm-humidity, interface: eth1, mac: "02:00:03:20:00:11" }
+    # farm-wind-speed: VLAN 20, 10.3.20.12
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth4 }
+        - { node: farm-wind-speed, interface: eth1, mac: "02:00:03:20:00:12" }
+    # farm-tank-level: VLAN 30, 10.3.30.11
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth5 }
+        - { node: farm-tank-level, interface: eth1, mac: "02:00:03:30:00:11" }
+    # farm-water-flow: VLAN 30, 10.3.30.12
+    - type: veth
+      endpoints:
+        - { node: sw-farm, interface: eth6 }
+        - { node: farm-water-flow, interface: eth1, mac: "02:00:03:30:00:12" }
