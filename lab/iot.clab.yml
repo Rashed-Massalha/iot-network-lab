@@ -10,13 +10,18 @@
 #          which routes between the VLANs with sub-interfaces (eth2.10 ...).
 #          No lab node has a management interface (network-mode: none): the lab's only
 #          path to the host is ThingsBoard's own Docker network. Use docker exec.
-# Interface numbers are fixed by docs/design.md, so do not renumber. Switch eth8+ are
-# reserved for Phase 5 spare-port demos.
+# Phase 5: routers, switches and attacker use local images with the firewall tools; the
+#          always-on baseline (MSS clamping) is loaded at deploy; rogue-home is an idle attacker
+#          on sw-home's spare port eth8. The security measures themselves are toggles:
+#          run security/apply-state.sh after the attach script.
+# Interface numbers are fixed by docs/design.md, so do not renumber. Switch eth8+ = spare ports.
 #
 # Start order: ThingsBoard FIRST (docker compose up -d in thingsboard/), then the lab,
-# then lab/attach-thingsboard.sh (address + route inside ThingsBoard).
-# Needs the local switch image: docker build -t iot-lab/switch:1.0 images/switch
-# Deploy:   containerlab deploy  -t lab/iot.clab.yml && lab/attach-thingsboard.sh
+# then lab/attach-thingsboard.sh (address + route inside ThingsBoard), then
+# security/apply-state.sh (security measures as listed in security/state.conf).
+# Needs the local images: for i in router:1.0 switch:1.1 attacker:1.0; do
+#                           docker build -t iot-lab/$i images/${i%:*}; done
+# Deploy:   containerlab deploy  -t lab/iot.clab.yml && lab/attach-thingsboard.sh && security/apply-state.sh
 # Inspect:  containerlab inspect -t lab/iot.clab.yml
 # Destroy:  containerlab destroy -t lab/iot.clab.yml --cleanup
 #           (ext-container nodes are not managed by containerlab: ThingsBoard keeps running)
@@ -30,10 +35,10 @@ topology:
 
   groups:
     router:
-      image: quay.io/frrouting/frr:10.7.1
+      image: iot-lab/router:1.0     # FRR 10.7.1 + nftables, conntrack, ulogd: images/router/Dockerfile
       network-mode: none          # no management eth0 (Phase 3: back door closed)
     switch:
-      image: iot-lab/switch:1.0     # local build: images/switch/Dockerfile
+      image: iot-lab/switch:1.1     # local build: images/switch/Dockerfile
       network-mode: none
       cmd: sh /config/vlan-switch.sh /config/ports.conf
       labels: { graph-level: "2", graph-icon: switch }
@@ -64,8 +69,10 @@ topology:
         - ../configs/frr/r-home/daemons:/etc/frr/daemons
         - ../configs/frr/r-home/vtysh.conf:/etc/frr/vtysh.conf
         - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+        - ../configs/security/baseline.nft:/config/baseline.nft:ro
       exec:
         - sh /config/vlan-subifs.sh eth2 10 20 30
+        - nft -f /config/baseline.nft
     r-factory:
       group: router
       labels: { graph-level: "3", graph-icon: router }
@@ -74,8 +81,10 @@ topology:
         - ../configs/frr/r-factory/daemons:/etc/frr/daemons
         - ../configs/frr/r-factory/vtysh.conf:/etc/frr/vtysh.conf
         - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+        - ../configs/security/baseline.nft:/config/baseline.nft:ro
       exec:
         - sh /config/vlan-subifs.sh eth3 10 20 30
+        - nft -f /config/baseline.nft
     r-farm:
       group: router
       labels: { graph-level: "3", graph-icon: router }
@@ -84,8 +93,10 @@ topology:
         - ../configs/frr/r-farm/daemons:/etc/frr/daemons
         - ../configs/frr/r-farm/vtysh.conf:/etc/frr/vtysh.conf
         - ../configs/frr/common/vlan-subifs.sh:/config/vlan-subifs.sh:ro
+        - ../configs/security/baseline.nft:/config/baseline.nft:ro
       exec:
         - sh /config/vlan-subifs.sh eth2 10 20 30
+        - nft -f /config/baseline.nft
 
     # ---- ISP core (never firewalled) ----
     r-isp1:
@@ -111,6 +122,9 @@ topology:
         - ../configs/frr/r-cloud/frr.conf:/etc/frr/frr.conf
         - ../configs/frr/r-cloud/daemons:/etc/frr/daemons
         - ../configs/frr/r-cloud/vtysh.conf:/etc/frr/vtysh.conf
+        - ../configs/security/baseline.nft:/config/baseline.nft:ro
+      exec:
+        - nft -f /config/baseline.nft
 
     # ---- cloud subnet (Phase 2) ----
     # The already-running ThingsBoard container (container_name: thingsboard). containerlab
@@ -126,6 +140,14 @@ topology:
       binds:
         - ../configs/switches/vlan-switch.sh:/config/vlan-switch.sh:ro
         - ../configs/switches/sw-home.conf:/config/ports.conf:ro
+    # Attacker on the spare port (Phase 5): idle, no address, until a demo uses it.
+    rogue-home:
+      image: iot-lab/attacker:1.0
+      network-mode: none
+      cmd: sleep infinity
+      labels: { graph-level: "1", graph-icon: host }
+      binds:
+        - ../configs/security/rogue-router/frr.conf:/config/rogue-frr.conf:ro
     home-temperature:
       group: sensor
       binds: [ ../sensors/tokens/home-temperature.token:/run/secrets/token:ro ]   # git-ignored; scripts/provision_tb.sh
@@ -267,6 +289,12 @@ topology:
       endpoints:
         - { node: sw-home, interface: eth6 }
         - { node: home-power-meter, interface: eth1, mac: "02:00:01:30:00:12" }
+
+    # rogue-home: spare port eth8 (VLAN 999, or 30 while dead-vlan is off)
+    - type: veth
+      endpoints:
+        - { node: sw-home, interface: eth8 }
+        - { node: rogue-home, interface: eth1, mac: "02:00:01:99:00:66" }
 
     # ---- Factory site (Phase 3): trunk + access ports. Fixed MACs: docs/design.md ----
     # Trunk: sw-factory eth7 <-> r-factory eth3 (VLANs 10, 20, 30 tagged; gateway MAC 02:00:02:00:00:01)

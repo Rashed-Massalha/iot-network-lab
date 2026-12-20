@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Always-on baseline for r-home, r-factory, r-farm and r-cloud. NOT a toggle: loaded by
+# containerlab at deploy (lab/iot.clab.yml, exec) and never touched by security/*.sh.
+#
+# MSS clamping: in every TCP handshake that is routed through, lower the advertised segment
+# size to what the outgoing link can carry (MTU - 40). nftables only ever lowers it.
+# The second half of the baseline is a rule every filter in this folder follows: ICMP
+# "fragmentation needed" / "packet too big" and errors of tracked connections (ct state
+# related) are accepted before anything is dropped. (An accept here could not protect them:
+# in nftables a drop in any other table still wins.)
+table inet iot_baseline
+delete table inet iot_baseline
+table inet iot_baseline {
+  chain mss_clamp {
+    type filter hook forward priority mangle; policy accept;
+    tcp flags & (syn | rst) == syn counter tcp option maxseg size set rt mtu
+  }
+}

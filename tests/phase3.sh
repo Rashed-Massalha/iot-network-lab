@@ -40,6 +40,7 @@ declare -A IFACES=(
   [r-farm]="eth1 eth2 eth2.10 eth2.20 eth2.30 lo"
   [r-isp1]="eth1 eth2 eth3 eth4 lo" [r-isp2]="eth1 eth2 eth3 eth4 lo" [r-cloud]="eth1 eth2 eth3 lo"
   [switch]="br0 eth1 eth2 eth3 eth4 eth5 eth6 eth7 lo" [sensor]="eth1 lo"
+  [sw-home]="br0 eth1 eth2 eth3 eth4 eth5 eth6 eth7 eth8 lo"   # eth8: spare port, rogue-home (Phase 5)
 )
 ip_of()  { local n s v h; read -r n s v h <<<"$1"; echo "10.$s.$v.$h"; }
 gw_of()  { local n s v h; read -r n s v h <<<"$1"; echo "10.$s.$v.1"; }
@@ -76,15 +77,15 @@ test_nodes() {
   [[ $cnt -eq 18 ]] && pass "18 of 18 sensors running" || fail "$cnt of 18 sensors running"
 
   local bad=() mode ifs want node kind
-  for node in "${ROUTERS[@]}" "${SWITCHES[@]}" $(for x in "${SENSORS[@]}"; do name_of "$x"; done); do
-    case "$node" in r-*) kind="$node";; sw-*) kind=switch;; *) kind=sensor;; esac
+  for node in "${ROUTERS[@]}" "${SWITCHES[@]}" rogue-home $(for x in "${SENSORS[@]}"; do name_of "$x"; done); do
+    case "$node" in r-*|sw-home) kind="$node";; sw-*) kind=switch;; *) kind=sensor;; esac
     mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$(c "$node")")"
     ifs="$(docker exec "$(c "$node")" ls /sys/class/net | sort | xargs)"
     want="$(echo "${IFACES[$kind]}" | tr ' ' '\n' | sort | xargs)"
     [[ "$mode" == none && "$ifs" == "$want" ]] || bad+=("$node(mode=$mode ifs=$ifs)")
   done
   [[ ${#bad[@]} -eq 0 ]] \
-    && pass "27 lab nodes: Docker network mode 'none', only lo + data interfaces (no eth0)" \
+    && pass "28 lab nodes: Docker network mode 'none', only lo + data interfaces (no eth0)" \
     || fail "nodes with a management interface or unexpected interfaces: ${bad[*]}"
   local defr=()
   for node in "${ROUTERS[@]}"; do
@@ -97,7 +98,9 @@ test_nodes() {
 test_vlans() {
   section "3. Switch VLAN tables (bridge vlan show)"
   local want="eth1:10PU eth2:10PU eth3:20PU eth4:20PU eth5:30PU eth6:30PU eth7:10,20,30" sw got
+  local base="$want"
   for sw in "${SWITCHES[@]}"; do
+    want="$base"; [[ $sw == sw-home ]] && want+=" eth8:30PU"   # spare port, dead-vlan off (Phase 5)
     got="$(docker exec "$(c "$sw")" bridge -j vlan show | jq -r '.[] | select((.vlans|length)>0) |
       "\(.ifname):" + ([.vlans[] | "\(.vlan)" + (if ((.flags//[])|index("PVID")) != null then "P" else "" end)
                                        + (if ((.flags//[])|index("Egress Untagged")) != null then "U" else "" end)] | join(","))' | sort | xargs)"

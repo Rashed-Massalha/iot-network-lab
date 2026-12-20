@@ -5,6 +5,8 @@
 # Builds one bridge (br0) with VLAN filtering:
 #   - access ports: untagged, PVID = the port's VLAN, member of that VLAN only
 #   - trunk port:   VLANs listed in TRUNK_VLANS, tagged (802.1Q)
+#   - spare ports (SPARE, Phase 5): access ports in the dead VLAN 999, which has no gateway and
+#     is not on the trunk. security/dead-vlan.sh off moves them to VLAN 30.
 #   - VLAN 1 is on no port (vlan_default_pvid 0)
 # The port map comes from the per-switch ports.conf (configs/switches/<switch>.conf).
 # containerlab plugs the data links in AFTER the container starts, so the script first
@@ -15,7 +17,7 @@ CONF="${1:-/config/ports.conf}"
 BR=br0
 log() { echo "vlan-switch: $*"; }
 
-ports="$TRUNK"
+ports="$TRUNK ${SPARE:-}"
 for pv in $ACCESS; do ports="$ports ${pv%%:*}"; done
 log "waiting for ports: $ports"
 for p in $ports; do
@@ -32,6 +34,13 @@ for pv in $ACCESS; do
   bridge vlan add dev "$p" vid "$v" pvid untagged
   ip link set "$p" up
   log "$p: access port, VLAN $v (untagged)"
+done
+
+for p in ${SPARE:-}; do
+  ip link set "$p" master "$BR"
+  bridge vlan add dev "$p" vid 999 pvid untagged
+  ip link set "$p" up
+  log "$p: spare port, dead VLAN 999"
 done
 
 ip link set "$TRUNK" master "$BR"
