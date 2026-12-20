@@ -15,7 +15,7 @@ differently on screen, the menu location is still right.
 | URL | `http://<VM_IP>:8080` — `<VM_IP>` is the VM's Tailscale address. Tailscale must be connected on your PC. |
 | REST API | same host, under `/api/...` (Swagger UI: `http://<VM_IP>:8080/swagger-ui.html`) |
 | MQTT | `127.0.0.1:1883` on the VM only (not reachable from your PC on purpose) |
-| Inside the lab (Phase 2) | `10.100.0.10` behind r-cloud: MQTT `10.100.0.10:1883` for lab routers and (from Phase 4) sensors. See section 5. |
+| Inside the lab (Phase 2) | `10.100.0.10` behind r-cloud: MQTT `10.100.0.10:1883` for the lab. From Phase 3 the 18 sensor containers reach it there (they send telemetry from Phase 4). See section 5. |
 | Container | `thingsboard` (Compose service `thingsboard-ce`); database container `thingsboard-postgres-1` |
 
 ### Accounts and roles
@@ -241,6 +241,10 @@ docker exec clab-iot-r-home ping -c 3 -I 10.255.0.1 10.100.0.10
 Destroying the lab (`containerlab destroy`) does **not** stop or remove ThingsBoard; it
 only removes eth1.
 
+From Phase 3 no lab node has a management interface, so the lab reaches ThingsBoard
+**only** at 10.100.0.10 through r-cloud. The published port 8080 and `127.0.0.1:1883` are
+for the host and your browser, not for sensors.
+
 ## 6. What the project changed in ThingsBoard
 
 | Phase | Date | Change |
@@ -249,3 +253,4 @@ only removes eth1.
 | 0 | 2026-12-20 | Replaced the default passwords of sysadmin, tenant and customer with random 24-character ones (in `.env`). Default demo logins now return HTTP 401. |
 | 1 | 2026-12-20 | No ThingsBoard changes (core network only). |
 | 2 | 2026-12-20 | Container renamed to `thingsboard` (recreated; devices, tokens and passwords verified unchanged). Second interface eth1 = 10.100.0.10/24 in the lab with route 10.0.0.0/8 via r-cloud, added from outside by `lab/attach-thingsboard.sh`. No changes to ThingsBoard's own settings, devices or rule chains. |
+| 3 | 2026-12-20 | No configuration changes. `tests/phase3.sh` publishes test `temperature` values to `test-sensor-01` from each of the 18 sensor containers over the lab, then resets the latest value to 24.5. |

@@ -2,6 +2,32 @@
 
 Newest entry first.
 
+## [2026-12-20 17:30] Phase 3: sites, switches, VLANs, 18 sensors; management back door closed
+
+**Summary:** Each site has a VLAN-filtering Linux-bridge switch, 6 sensor containers in VLANs 10/20/30 with fixed MACs, and an 802.1Q trunk to the site router, which routes between the VLANs with sub-interfaces (router-on-a-stick). The 9 sensor subnets are in OSPF. Every lab node now runs with `network-mode: none`, so nothing in the lab can reach the host except through r-cloud to ThingsBoard. No filtering and no telemetry yet. Details: `docs/phases/phase-03-sites.md`.
+
+**Files added / modified / deleted:**
+- Added `images/switch/Dockerfile` (`iot-lab/switch:1.0`), `configs/switches/vlan-switch.sh`, `configs/switches/sw-{home,factory,farm}.conf`, `configs/sensors/sensor-init.sh`, `configs/frr/common/vlan-subifs.sh`, `tests/phase3.sh`, `docs/phases/phase-03-sites.md`.
+- Modified `lab/iot.clab.yml` (groups, 3 switches, 18 sensors, 21 links with fixed MACs, `network-mode: none`), `configs/frr/r-{home,factory,farm}/frr.conf` (VLAN gateways), `tests/run_all.sh`, `tests/phase1.sh` + `tests/phase2.sh` (failover pings via iputils/netshoot; test 8), `docs/design.md` (site LANs, MAC table), `docs/deployment.md` (switch image, section 12), `docs/thingsboard-guide.md`, `docs/problems.md`, `docs/phases/README.md`, `lab/README.md`.
+
+**Commands run on the server:**
+```bash
+docker build -t iot-lab/switch:1.0 images/switch
+containerlab destroy -t lab/iot.clab.yml --cleanup && containerlab deploy -t lab/iot.clab.yml
+lab/attach-thingsboard.sh
+tests/phase3.sh                 # 43/43
+tests/run_all.sh                # base 4, P0 28, P1 28, P2 64, P3 44: all PASS (after the ping fix)
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && tests/run_all.sh
+docker exec clab-iot-sw-home bridge vlan show
+docker exec clab-iot-home-lights traceroute -n 10.100.0.10      # 10.1.30.1 10.0.0.2 10.0.0.22 10.100.0.10
+```
+
+**Notes / open issues:** Switch image must exist locally before deploy. Router failover tests now ping with iputils (BusyBox ping exits on "Network unreachable" now that routers have no default route). All lab nodes run privileged (containerlab default), relevant for Phase 5 MAC allowlisting. VLAN interfaces are not passive and nothing is filtered yet (Phase 5).
+
 ## [2026-12-20 16:30] Phase 2: ThingsBoard inside the lab (10.100.0.10 behind r-cloud)
 
 **Summary:** ThingsBoard got a second interface in the lab (10.100.0.10/24 on r-cloud eth3) through a containerlab ext-container node; every router learns the cloud subnet via OSPF and MQTT from the sites crosses the lab routers. PostgreSQL stays private and host access is unchanged. `lab/attach-thingsboard.sh` restores the link after ThingsBoard restarts. Details: `docs/phases/phase-02-cloud-attachment.md`.

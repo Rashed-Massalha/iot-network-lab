@@ -4,6 +4,41 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] Router failover tests reported 17-27 s outages after removing management
+
+**Symptoms:** First full `tests/run_all.sh` with the Phase 3 lab: Phase 1 F1 (link down) "longest outage 27.0 s; lost 135 of 150" and Phase 2 test 9 "outage 17.0 s (lost 85 of 100)". Phase 3's failover from a sensor in the same run: 0.2 s.
+**Cause:** A measurement artefact. Both tests ping from the router itself with BusyBox `ping`. When L2 goes down, the kernel removes the route via eth1 a moment before OSPF installs the new one via eth2. Until Phase 3 the router's management default route covered that gap. Now there is no route at all, so `sendto` fails with "Network unreachable", and **BusyBox ping exits** on a send error. 27 s and 17 s are simply the rest of each ping run after the link went down at 3 s (30 - 3 and 20 - 3). The sensor's test was unaffected because the sensor always has a default route.
+**Fix:** The router-sourced failover pings (`tests/phase1.sh`, `tests/phase2.sh` test 9) now use iputils `ping` from netshoot joined to the router's namespace. It keeps going after a send error and counts it as a lost packet. Same 0.2 s interval and source loopback; the parser shifts iputils' `icmp_seq` (starts at 1) to 0.
+**Verification:** Manual run with L2 down for 4 s: BusyBox ping died after 10 replies ("ping: sendto: Network unreachable"); iputils ping got 40/40. Full `tests/run_all.sh`: all suites PASS (F1/F2 link down 0.0 s, Phase 2 failover 0.0 s).
+
+## [2026-12-20] Management network 'clab' no longer exists
+
+**Symptoms:** `tests/phase2.sh` INFO probes showed `service "host-published" unknown`: the management gateway address was empty.
+**Cause:** The tests read the gateway from `docker network inspect clab`. With every node on `network-mode: none`, containerlab no longer creates that network, so the lookup returned nothing.
+**Fix:** Both tests fall back to containerlab's default gateway 172.20.20.1. `tests/phase3.sh` test 9 now also checks, as its own PASS/FAIL line, that the network is absent or has no containers.
+**Verification:** `docker network ls`: bridge, host, none, thingsboard_default. Test 9 passes with real targets.
+
+## [2026-12-20] Phase 2 database-privacy test after removing router management
+
+**Symptoms:** Expected, not an error: with `network-mode: none` on the routers, `ping` from r-home to PostgreSQL's Docker IP no longer sends packets ("Network unreachable"), while `tests/phase2.sh` test 8 looked for "0 received".
+**Cause:** Phase 2 measured a router that still had a management default route. Phase 3 removed every route out of the lab.
+**Fix:** Test 8 accepts "0 received" or "unreachable"; the management-path INFO probes now all fail, as intended.
+**Verification:** `tests/run_all.sh`: phase2.sh 64/64 with the Phase 3 lab.
+
+## [2026-12-20] "failed to disable TX checksum offload for eth0" during deploy
+
+**Symptoms:** `containerlab deploy` prints this INFO line once per node from Phase 3 on.
+**Cause:** containerlab tries to tune the management interface eth0, which no longer exists with `network-mode: none`.
+**Fix:** None needed; harmless. Data links are created normally (29 links).
+**Verification:** `tests/phase3.sh` test 2 (only lo + data interfaces) and tests 4–8 pass.
+
+## [2026-12-20] Sensor probes to the host "time out" instead of "Network unreachable"
+
+**Symptoms:** In the back-door test, some probes from a sensor to the host's Tailscale IP timed out, although r-home has no route for it.
+**Cause:** r-home does answer with ICMP "network unreachable", but Linux rate-limits ICMP error messages (`net.ipv4.icmp_ratelimit` = 1000 ms). After a burst of probes some errors are suppressed, so the client just waits.
+**Fix:** None needed: the packets are dropped at r-home either way. The test only fails if something answers.
+**Verification:** The same ping on its own after a pause shows `0 received, +2 errors`; `ip route get <TAILSCALE_IP>` on r-home: "Network unreachable".
+
 ## [2026-12-20] attach-thingsboard.sh failed after a "quieter logs" edit
 
 **Symptoms:** In the final `tests/run_all.sh`, test 10 failed: after the ThingsBoard restart, `lab/attach-thingsboard.sh` exited 1 with `Invalid level: "warning"`, so tests 3-7 failed in the re-run (24 FAILs).

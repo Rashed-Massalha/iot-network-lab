@@ -58,7 +58,7 @@ itself keeps the default (unprivileged) settings.
 r-cloud. Everything else (the database, the host) still uses the default route on eth0.
 Before choosing this, every Docker network on the host was checked: 172.17.0.0/16
 (docker0), 172.18.0.0/16 (ThingsBoard), 172.20.20.0/24 (containerlab management), host
-LAN 192.168.122.0/24, Tailscale 100.98.21.14/32 — none overlap 10.0.0.0/8.
+LAN 192.168.122.0/24, Tailscale `<TAILSCALE_IP>`/32 — none overlap 10.0.0.0/8.
 
 **Passive interface.** r-cloud's eth3 is in OSPF area 0, so r-cloud advertises
 10.100.0.0/24 to every router, but it is *passive*: OSPF sends no hello packets on it.

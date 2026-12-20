@@ -8,7 +8,7 @@ results, self-check commands, undo steps and open issues. Full design: `../desig
 | 0 | [Prep](phase-00-prep.md) | done | 2026-12-20 | Folder layout, design doc, ThingsBoard guide, images pinned (FRR 10.7.1), demo passwords replaced, resource baseline. |
 | 1 | [Core network](phase-01-core-network.md) | done | 2026-12-20 | 6 FRR routers, 7 links, OSPF area 0 (1 s / 4 s); failover 0.2 s (link down) / 3.4 s (silent). L5 cost changed 100 → 25. |
 | 2 | [Cloud attachment](phase-02-cloud-attachment.md) | done | 2026-12-20 | ThingsBoard at 10.100.0.10 behind r-cloud (ext-container + netshoot helper); MQTT only via the lab routers; PostgreSQL private; `lab/attach-thingsboard.sh` recovers after restarts. |
-| 3 | Sites | not started | | Switches, VLANs, 18 sensor containers. |
+| 3 | [Sites](phase-03-sites.md) | done | 2026-12-20 | 3 VLAN switches, 18 sensors (fixed MACs), 802.1Q trunks, router-on-a-stick; no lab node has a management interface (back door closed). |
 | 4 | Sensors sending data | not started | | Persistent MQTT, devices and dashboards, failover tests. |
 | 5 | Security: network | not started | | ACLs, firewalls, OSPF auth, rate limits, logging. |
 | 6 | Security: encryption | not started | | MQTT over TLS, X.509, WireGuard. |

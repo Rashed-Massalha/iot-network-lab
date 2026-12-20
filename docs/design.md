@@ -67,7 +67,67 @@ can be demonstrated switched off and on.
 | L6 | r-isp1 eth4 10.0.0.21 | r-cloud eth1 10.0.0.22 | 10.0.0.20/30 | 10 |
 | L7 | r-isp2 eth4 10.0.0.25 | r-cloud eth2 10.0.0.26 | 10.0.0.24/30 | 10 |
 
-Reserved: r-home eth2, r-factory eth3, r-farm eth2 (trunks to the site switches, Phase 3).
+Trunks to the site switches (Phase 3): r-home eth2, r-factory eth3, r-farm eth2.
+
+### Site LANs (built in Phase 3)
+
+Per site: switch `sw-<site>` (Linux bridge `br0`, VLAN filtering, image `iot-lab/switch:1.0`),
+6 sensors, router-on-a-stick on the site router.
+
+| Switch port | Role | VLAN |
+|---|---|---|
+| eth1, eth2 | access (untagged, PVID) | 10 |
+| eth3, eth4 | access (untagged, PVID) | 20 |
+| eth5, eth6 | access (untagged, PVID) | 30 |
+| eth7 | trunk to the site router (802.1Q tagged) | 10, 20, 30 |
+| eth8+ | reserved: spare ports for the dead-VLAN / rogue-device demos (Phase 5) | — |
+
+- No port is in VLAN 1 (`vlan_default_pvid 0`). Port maps: `configs/switches/sw-<site>.conf`.
+- Site router sub-interfaces `<trunk>.10/.20/.30` (eth2.x on r-home and r-farm, eth3.x on
+  r-factory) hold the gateways `10.<site>.<vlan>.1/24`, in OSPF area 0. They are not passive
+  yet (passive OSPF is a Phase 5 toggle). The sub-interfaces are created by
+  `configs/frr/common/vlan-subifs.sh` (containerlab `exec`); the addresses are in `frr.conf`.
+- Sensors: `eclipse-mosquitto:2`, eth1 only, default route via the VLAN gateway.
+
+### Sensor table and fixed MAC addresses
+
+Scheme `02:00:0S:VV:00:HH`: S = site, VV = VLAN, HH = last octet of the IP (`02` =
+locally administered). Set per link endpoint in `lab/iot.clab.yml`; Phase 5's MAC
+allowlisting depends on them. The router trunk ports are fixed as well, so the gateway MAC
+of every VLAN at a site is known.
+
+| Site | Sensor | VLAN | IP | Switch port | MAC (eth1) |
+|---|---|---|---|---|---|
+| Home | home-temperature | 10 | 10.1.10.11 | sw-home eth1 | `02:00:01:10:00:11` |
+| Home | home-humidity | 10 | 10.1.10.12 | sw-home eth2 | `02:00:01:10:00:12` |
+| Home | home-front-door | 20 | 10.1.20.11 | sw-home eth3 | `02:00:01:20:00:11` |
+| Home | home-garage-door | 20 | 10.1.20.12 | sw-home eth4 | `02:00:01:20:00:12` |
+| Home | home-lights | 30 | 10.1.30.11 | sw-home eth5 | `02:00:01:30:00:11` |
+| Home | home-power-meter | 30 | 10.1.30.12 | sw-home eth6 | `02:00:01:30:00:12` |
+| Factory | factory-vibration | 10 | 10.2.10.11 | sw-factory eth1 | `02:00:02:10:00:11` |
+| Factory | factory-motor-temp | 10 | 10.2.10.12 | sw-factory eth2 | `02:00:02:10:00:12` |
+| Factory | factory-pressure | 20 | 10.2.20.11 | sw-factory eth3 | `02:00:02:20:00:11` |
+| Factory | factory-flow | 20 | 10.2.20.12 | sw-factory eth4 | `02:00:02:20:00:12` |
+| Factory | factory-gas-leak | 30 | 10.2.30.11 | sw-factory eth5 | `02:00:02:30:00:11` |
+| Factory | factory-smoke | 30 | 10.2.30.12 | sw-factory eth6 | `02:00:02:30:00:12` |
+| Farm | farm-moisture | 10 | 10.3.10.11 | sw-farm eth1 | `02:00:03:10:00:11` |
+| Farm | farm-soil-ph | 10 | 10.3.10.12 | sw-farm eth2 | `02:00:03:10:00:12` |
+| Farm | farm-humidity | 20 | 10.3.20.11 | sw-farm eth3 | `02:00:03:20:00:11` |
+| Farm | farm-wind-speed | 20 | 10.3.20.12 | sw-farm eth4 | `02:00:03:20:00:12` |
+| Farm | farm-tank-level | 30 | 10.3.30.11 | sw-farm eth5 | `02:00:03:30:00:11` |
+| Farm | farm-water-flow | 30 | 10.3.30.12 | sw-farm eth6 | `02:00:03:30:00:12` |
+| Home | r-home eth2 (gateway, all VLANs) | 10/20/30 | 10.1.x.1 | sw-home eth7 | `02:00:01:00:00:01` |
+| Factory | r-factory eth3 (gateway, all VLANs) | 10/20/30 | 10.2.x.1 | sw-factory eth7 | `02:00:02:00:00:01` |
+| Farm | r-farm eth2 (gateway, all VLANs) | 10/20/30 | 10.3.x.1 | sw-farm eth7 | `02:00:03:00:00:01` |
+
+### No management network (Phase 3)
+
+Every lab node (routers, switches, sensors) runs with `network-mode: none`: only `lo` and
+its lab links, no containerlab management `eth0`, no route out of the lab. The only path
+between the lab and the host is ThingsBoard's own Docker network, behind r-cloud. Admin
+access uses `docker exec` / `vtysh`. Before this change the routers reached the host's
+published port 8080 and the sensors' packets leaked out through their router's eth0
+(measured in `docs/phases/phase-03-sites.md`, test 9).
 
 ### Cloud subnet (built in Phase 2)
 
@@ -158,9 +218,12 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
 
 - Stateful firewalls only on site routers and r-cloud, never on the ISP routers.
 - Every firewall toggle flushes connection tracking (`conntrack -F`).
-- Sensor traffic must cross the lab routers; sensors and switches get no management
-  interface, so they cannot reach the host or ThingsBoard any other way.
+- Sensor traffic must cross the lab routers. No lab node (sensors, switches, routers) has a
+  management interface, so nothing in the lab can reach the host or ThingsBoard any other way.
 - Sensors keep one persistent MQTT connection each, inside a restart loop with a random
   2–5 s delay.
-- Routers still have a management eth0, and through it reach the host's published port 8080
-  (verified in Phase 2). Phase 5's "admin UI from management only" must cover this path.
+- Routers had a management eth0 until Phase 3 and reached the host's published port 8080
+  through it (verified in Phase 2). Phase 3 removed it from every lab node; Phase 5's
+  "admin UI from management only" then only has to cover the lab path through r-cloud.
+- containerlab runs every `linux` node privileged (sensors too), so a sensor can change its
+  own IP or MAC. MAC allowlisting must be enforced on the switch, not trusted from the sensor.

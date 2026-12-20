@@ -32,6 +32,8 @@ Recorded on 2026-12-20 (Task 1).
 | Lab test image | `alpine:3.22` |
 | FRR (routers) | `quay.io/frrouting/frr:10.7.1` (Phase 0) |
 | Debug toolbox | `nicolaka/netshoot:v0.17` (Phase 2; never a lab node) |
+| Lab switches | `iot-lab/switch:1.0`, built locally from `images/switch/Dockerfile` (Phase 3) |
+| Lab sensors | `eclipse-mosquitto:2` (Phase 3) |
 
 ### Pinned container images
 
@@ -54,6 +56,7 @@ docker pull nicolaka/netshoot:v0.17        # debug toolbox + ThingsBoard attach 
 | thingsboard/tb-node | 4.3.1.9 | 3795fa72d86f |
 | postgres | 18 | 5bf055c7e002 |
 | nicolaka/netshoot | v0.17 | 7c6d613e96cb (latest release on 2026-12-20) |
+| iot-lab/switch (local build) | 1.0 | a31221e0023b (Alpine 3.22 + iproute2 6.15.0-r0, 16.8 MB) |
 
 Commands used to collect these:
 
@@ -258,6 +261,7 @@ tests/base.sh             # telemetry test + containerlab smoke test
 tests/phase0.sh           # layout, docs, ThingsBoard passwords, pinned images, no secrets in git
 tests/phase1.sh           # core network: OSPF, reachability, paths, F1/F2 failover (~3 min; lab must be up)
 tests/phase2.sh           # ThingsBoard in the lab (~3 min, restarts ThingsBoard once; RESTART=0 to skip)
+tests/phase3.sh           # sites: switches, VLANs, sensors, back door, failover (~2 min)
 ```
 
 ## 10. Core routed network (Phase 1)
@@ -311,6 +315,7 @@ cd ~/iot-network-lab
 docker pull nicolaka/netshoot:v0.17
 (cd thingsboard && docker compose up -d)                  # 1. ThingsBoard first
 until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080)" = 200 ]; do sleep 5; done
+docker image inspect iot-lab/switch:1.0 >/dev/null 2>&1 || docker build -t iot-lab/switch:1.0 images/switch   # Phase 3 switch image
 containerlab deploy -t lab/iot.clab.yml --reconfigure     # 2. lab (needs the running "thingsboard" container)
 lab/attach-thingsboard.sh                                 # 3. address + route inside ThingsBoard
 tests/run_all.sh                                          # optional: everything
@@ -333,3 +338,44 @@ nodes are not managed by containerlab); it only removes eth1.
 docker run --rm --network container:clab-iot-r-cloud --cap-add NET_RAW nicolaka/netshoot:v0.17 tcpdump -i eth3 -nn
 docker run --rm --network container:clab-iot-r-home nicolaka/netshoot:v0.17 nc -zv -w 3 10.100.0.10 1883
 ```
+
+## 12. Site LANs: switches, VLANs, sensors (Phase 3)
+
+The lab now has 27 nodes: 6 routers, 3 switches (`sw-home`, `sw-factory`, `sw-farm`) and 18
+sensors, plus ThingsBoard attached. Design and MAC table: `docs/design.md`.
+
+**Switch image** (needed before the first deploy, and after changing the Dockerfile):
+
+```bash
+cd ~/iot-network-lab
+docker build -t iot-lab/switch:1.0 images/switch     # Alpine 3.22 + iproute2; ~16.8 MB
+```
+
+If you change `images/switch/Dockerfile`, bump the tag (1.1, …) in the Dockerfile comment,
+`lab/iot.clab.yml` (group `switch`) and the image table above. The switches cannot install
+anything at start-up because they have no network access outside the lab.
+
+**Deploy / redeploy** (same start order as section 11):
+
+```bash
+(cd thingsboard && docker compose up -d)
+containerlab deploy -t lab/iot.clab.yml --reconfigure
+lab/attach-thingsboard.sh
+tests/phase3.sh
+```
+
+**No management network.** Every lab node runs with `network-mode: none`: no eth0, no
+management IP in `containerlab inspect`, no route to the host. Use `docker exec`:
+
+```bash
+docker exec -it clab-iot-r-home vtysh                 # router CLI
+docker exec clab-iot-sw-home bridge vlan show         # switch VLAN table
+docker exec clab-iot-home-lights ip addr show eth1    # a sensor
+docker logs clab-iot-sw-home                          # what the switch start-up script did
+```
+
+containerlab prints "failed to disable TX checksum offload for eth0" for each node during
+deploy. That is expected (there is no eth0) and harmless.
+
+**Kernel module.** VLAN sub-interfaces need `8021q`. The kernel loads it automatically the
+first time a router creates one (checked 2026-12-20); no sudo needed.
