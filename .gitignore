@@ -23,7 +23,8 @@ sensors/tokens/
 # Everything below is created by scripts; none of it may ever be committed.
 /pki/
 /secrets/
-sensors/mode/
+sensors/mode/*
+!sensors/mode/README.md
 demos/captures/
 *.pcap
 *.pcapng
