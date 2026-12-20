@@ -1,0 +1,28 @@
+# vlan-acl (r-home, r-factory, r-farm): a sensor cannot reach another VLAN of its own site,
+# and cannot use a source address that does not belong to its VLAN.
+# The empty log_* chains are filled by security/drop-logging.sh.
+table inet iot_vlan_acl {
+  # Source check, before connection tracking: also protects the router itself.
+  chain source_check {
+    type filter hook prerouting priority raw; policy accept;
+    iifname $V10_IF ip saddr != $V10_NET goto drop_spoof
+    iifname $V20_IF ip saddr != $V20_NET goto drop_spoof
+    iifname $V30_IF ip saddr != $V30_NET goto drop_spoof
+  }
+
+  # Anything that enters from one VLAN and would leave into another is dropped.
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ct state established,related accept
+    icmp type destination-unreachable icmp code frag-needed accept
+    icmpv6 type packet-too-big accept
+    iifname $V10_IF oifname { $V20_IF, $V30_IF } goto drop_vlan
+    iifname $V20_IF oifname { $V10_IF, $V30_IF } goto drop_vlan
+    iifname $V30_IF oifname { $V10_IF, $V20_IF } goto drop_vlan
+  }
+
+  chain drop_spoof { jump log_spoof; counter drop; }
+  chain drop_vlan  { jump log_vlan;  counter drop; }
+  chain log_spoof  { }
+  chain log_vlan   { }
+}

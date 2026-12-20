@@ -1,0 +1,10 @@
+# r-home: names used by the site router rules (vlan-acl.nft, site-isolation.nft).
+# security/lib.sh puts this file in front of the rule file before loading it.
+define V10_IF = "eth2.10"
+define V10_NET = 10.1.10.0/24
+define V20_IF = "eth2.20"
+define V20_NET = 10.1.20.0/24
+define V30_IF = "eth2.30"
+define V30_NET = 10.1.30.0/24
+define VLAN_IFS = { "eth2.10", "eth2.20", "eth2.30" }
+define OTHER_SITES = { 10.2.0.0/16, 10.3.0.0/16 }

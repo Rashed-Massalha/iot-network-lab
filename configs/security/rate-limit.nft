@@ -1,0 +1,32 @@
+# rate-limit (r-cloud): limits per source address toward ThingsBoard. Numbers and reasons:
+# docs/design.md, "Rate limits". A normal sensor sends about 1 packet/s or less and opens
+# at most one connection every 2 s while it is reconnecting.
+table inet iot_rate_limit {
+  set syn_rate { type ipv4_addr; size 4096; flags dynamic, timeout; timeout 1m; }
+  set pkt_rate { type ipv4_addr; size 4096; flags dynamic, timeout; timeout 1m; }
+  set conns    { type ipv4_addr; size 4096; flags dynamic; }
+
+  # Before connection tracking, so a flood does not even fill the connection table.
+  chain flood_check {
+    type filter hook prerouting priority raw; policy accept;
+    iifname != $ISP_IFS accept
+    ip daddr != $TB accept
+    icmp type destination-unreachable icmp code frag-needed accept
+    tcp dport $MQTT_PORTS tcp flags & (fin | syn | rst | ack) == syn update @syn_rate { ip saddr limit rate over 2/second burst 5 packets } goto drop_syn
+    update @pkt_rate { ip saddr limit rate over 100/second burst 500 packets } goto drop_pps
+  }
+
+  # At most 3 tracked connections per sensor: the live one, one left over from an outage,
+  # one being opened.
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ct state new ip daddr $TB tcp dport $MQTT_PORTS add @conns { ip saddr ct count over 3 } goto drop_conns
+  }
+
+  chain drop_syn   { jump log_syn;   counter drop; }
+  chain drop_pps   { jump log_pps;   counter drop; }
+  chain drop_conns { jump log_conns; counter drop; }
+  chain log_syn    { }
+  chain log_pps    { }
+  chain log_conns  { }
+}

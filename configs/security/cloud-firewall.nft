@@ -1,0 +1,20 @@
+# cloud-firewall (r-cloud): default deny for everything routed through r-cloud.
+# Allowed: the site subnets to ThingsBoard on MQTT (1883) and MQTT over TLS (8883), ping to
+# ThingsBoard (kept for diagnostics), and the replies. The web UI (8080) is not reachable
+# from the lab; host and Tailscale access to it does not pass r-cloud.
+# Also blocked: traffic between two sites through r-cloud, and new connections from
+# ThingsBoard into the lab.
+table inet iot_cloud_firewall {
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    icmp type destination-unreachable icmp code frag-needed accept
+    icmpv6 type packet-too-big accept
+    iifname $ISP_IFS oifname $CLOUD_IF ip saddr $SITES ip daddr $TB tcp dport $MQTT_PORTS accept
+    iifname $ISP_IFS oifname $CLOUD_IF ip saddr $SITES ip daddr $TB icmp type echo-request accept
+    goto drop_default
+  }
+
+  chain drop_default { jump log_default; counter drop; }
+  chain log_default  { }
+}

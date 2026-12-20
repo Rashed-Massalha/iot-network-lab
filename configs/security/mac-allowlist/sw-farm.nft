@@ -1,0 +1,14 @@
+# mac-allowlist for sw-farm: each sensor port accepts frames only from that sensor's fixed MAC
+# (table in docs/design.md). Checked on the switch, because a sensor can change its own MAC.
+# The trunk (eth7) and spare ports (eth8+) are not listed: spare ports belong to dead-vlan.
+table bridge iot_mac_allowlist {
+  chain prerouting {
+    type filter hook prerouting priority -300; policy accept;
+    iifname "eth1" ether saddr != 02:00:03:10:00:11 counter drop
+    iifname "eth2" ether saddr != 02:00:03:10:00:12 counter drop
+    iifname "eth3" ether saddr != 02:00:03:20:00:11 counter drop
+    iifname "eth4" ether saddr != 02:00:03:20:00:12 counter drop
+    iifname "eth5" ether saddr != 02:00:03:30:00:11 counter drop
+    iifname "eth6" ether saddr != 02:00:03:30:00:12 counter drop
+  }
+}

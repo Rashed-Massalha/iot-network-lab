@@ -1,0 +1,15 @@
+# site-isolation (r-home, r-factory, r-farm): sensors cannot reach other sites' subnets,
+# and nothing from another site can open a connection to this site's sensors.
+table inet iot_site_isolation {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ct state established,related accept
+    icmp type destination-unreachable icmp code frag-needed accept
+    icmpv6 type packet-too-big accept
+    iifname $VLAN_IFS ip daddr $OTHER_SITES goto drop_site
+    oifname $VLAN_IFS ip saddr $OTHER_SITES goto drop_site
+  }
+
+  chain drop_site { jump log_site; counter drop; }
+  chain log_site  { }
+}

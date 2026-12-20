@@ -1,0 +1,10 @@
+# r-factory: names used by the site router rules (vlan-acl.nft, site-isolation.nft).
+# security/lib.sh puts this file in front of the rule file before loading it.
+define V10_IF = "eth3.10"
+define V10_NET = 10.2.10.0/24
+define V20_IF = "eth3.20"
+define V20_NET = 10.2.20.0/24
+define V30_IF = "eth3.30"
+define V30_NET = 10.2.30.0/24
+define VLAN_IFS = { "eth3.10", "eth3.20", "eth3.30" }
+define OTHER_SITES = { 10.1.0.0/16, 10.3.0.0/16 }

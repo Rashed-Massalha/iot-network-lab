@@ -1,0 +1,6 @@
+# r-cloud: names used by the cloud edge rules (cloud-firewall.nft, rate-limit.nft).
+define ISP_IFS = { "eth1", "eth2" }
+define CLOUD_IF = "eth3"
+define SITES = { 10.1.0.0/16, 10.2.0.0/16, 10.3.0.0/16 }
+define TB = 10.100.0.10
+define MQTT_PORTS = { 1883, 8883 }
