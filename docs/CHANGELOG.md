@@ -2,6 +2,30 @@
 
 Newest entry first.
 
+## [2026-12-20 16:05] Phase 1 (in progress): core routers, OSPF, tests — F2 blocked on a design decision
+
+**Summary:** Built the core routed network exactly as designed: 6 FRR 10.7.1 routers, 7 point-to-point links, OSPF area 0 with 1 s / 4 s timers and the planned costs. All tests pass except F2: when L6 fails, OSPF reroutes Home through the dual-homed Factory router (cost 50) instead of the L5 backup (cost 120). Stopped for a decision instead of changing the costs.
+
+**Files added / modified / deleted:**
+- Added `lab/iot.clab.yml` — lab "iot": 6 routers, links L1–L7; reserved interfaces documented.
+- Added `configs/frr/<router>/frr.conf`, `daemons` (ospfd=yes), `vtysh.conf` for r-home, r-factory, r-farm, r-isp1, r-isp2, r-cloud.
+- Added `tests/phase1.sh` — containers, OSPF neighbours, 30 loopback pairs, normal paths, F1/F2 failover (link-down and silent modes) with outage measurement.
+- Modified `docs/problems.md` — F2 design issue (open) and a test timing bug (fixed).
+
+**Commands run on the server:**
+```bash
+containerlab deploy -t lab/iot.clab.yml
+tests/phase1.sh                                  # 26 passed, 2 failed (both F2 "path during failure")
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && tests/phase1.sh
+docker exec clab-iot-r-isp1 vtysh -c "show ip ospf neighbor"
+```
+
+**Notes / open issues:** F2 path (see problems.md). r-isp1 and r-isp2 have 4 OSPF neighbours each, not 3 as the Phase 1 prompt expected (each has 4 links). Phase 1 docs (phase file, guide entries) are finished after the F2 decision.
+
 ## [2026-12-20 15:45] Phase 0: prep (layout, design, passwords, images, guide)
 
 **Summary:** Prepared the repo and server for the real network: folder layout, the full target design, a ThingsBoard user guide and pinned images (FRR 10.7.1). The public ThingsBoard demo passwords were replaced with random ones kept only in `.env`. Details: `docs/phases/phase-00-prep.md`.

@@ -4,6 +4,20 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] F2: Home reroutes through the Factory site router, not over the L5 backup (OPEN)
+
+**Symptoms:** `tests/phase1.sh` test 6. With L6 (r-isp1 – r-cloud) down, traceroute from r-home's loopback to r-cloud's loopback shows `10.0.0.2 10.0.0.5 10.0.0.10 10.255.0.21` (r-isp1 → **r-factory** → r-isp2 → r-cloud) instead of the planned `10.0.0.2 10.0.0.18 10.255.0.21` (r-isp1 → L5 backup → r-isp2 → r-cloud). Same in "link down" and "silent" mode. Connectivity itself survives (outage 0.2 s / 3.6 s).
+**Cause:** Design, not configuration. Factory is dual-homed, so OSPF sees it as a path between the two ISPs. From r-isp1 to r-isp2: via r-factory = L2 (10) + L3 (20) = **30**; via the backup link L5 = **100**. OSPF always takes the cheapest path, so Home's traffic transits the Factory site. Full path costs: via Factory 10+10+20+10 = 50, via L5 10+100+10 = 120.
+**Fix:** Not applied — needs a design decision (see `docs/phases/phase-01-core-network.md`, open issues). Candidate: lower the L5 cost below 30 (for example 25), so the backup link is cheaper than transiting Factory but still more expensive than every normal path.
+**Verification (once fixed):** `tests/phase1.sh` test 6 shows `10.0.0.2 10.0.0.18 10.255.0.21` during the failure.
+
+## [2026-12-20] Phase 1 test checked the restored path too early (FIXED)
+
+**Symptoms:** First run of `tests/phase1.sh`: "F2 (link down): path after restore … expected 10.0.0.2 10.255.0.21" although the link was back up and OSPF FULL.
+**Cause:** The test waited a fixed 2 s after the adjacency came back. After several topology changes FRR's SPF throttling (back-off up to 5 s by default) delays the recalculation, so the old path was still installed.
+**Fix:** The test now polls the path for up to 15 s (`wait_path` in `tests/phase1.sh`).
+**Verification:** second run: all "path back to normal" checks PASS.
+
 ## [2026-12-20] `ip -br addr` fails inside the Alpine lab nodes
 
 **Symptoms:** `docker exec clab-smoke-test-n1 ip -br addr show eth1` printed the BusyBox `ip` usage text instead of the addresses.
