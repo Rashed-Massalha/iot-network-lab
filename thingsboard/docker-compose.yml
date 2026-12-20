@@ -8,7 +8,12 @@
 # Ports (remember: Docker-published ports bypass ufw):
 #   8080 -> web UI / REST API (all interfaces)
 #   1883 -> MQTT, bound to 127.0.0.1 only (reachable from inside the VM only)
-# Not published on purpose: 7070 (Edge RPC), 8883 (MQTTS), 5683-5688/udp (CoAP/LwM2M), 5432 (Postgres).
+# Not published on purpose: 7070 (Edge RPC), 8883 (MQTT over TLS: reached through the lab only),
+# 5683-5688/udp (CoAP/LwM2M), 5432 (Postgres).
+#
+# Phase 6: MQTT over TLS on 8883 (plain 1883 stays on). Certificate and key come from the Docker
+# volume tb-mqtt-tls, filled by scripts/pki/install_tb_tls.sh (owner uid 799 = ThingsBoard, key
+# mode 600), so the key never has to be readable by others in the repo folder.
 
 services:
   postgres:
@@ -45,6 +50,16 @@ services:
       TB_SERVICE_ID: tb-ce-node
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thingsboard
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # MQTT over TLS (names from thingsboard.yml of tb-node 4.3.1.9, transport.mqtt.ssl)
+      MQTT_SSL_ENABLED: "true"
+      MQTT_SSL_BIND_PORT: "8883"
+      MQTT_SSL_PROTOCOL: "TLSv1.2"
+      MQTT_SSL_CREDENTIALS_TYPE: "PEM"
+      MQTT_SSL_PEM_CERT: /etc/iot-tls/server.crt
+      MQTT_SSL_PEM_KEY: /etc/iot-tls/server.key
+      MQTT_SSL_PEM_KEY_PASSWORD: ""
+    volumes:
+      - tb-mqtt-tls:/etc/iot-tls:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,3 +68,6 @@ volumes:
   postgres-data:
     name: tb-postgres-data
     driver: local
+  tb-mqtt-tls:                # created and filled by scripts/pki/install_tb_tls.sh
+    name: tb-mqtt-tls
+    external: true
