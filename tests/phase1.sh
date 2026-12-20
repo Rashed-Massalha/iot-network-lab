@@ -97,7 +97,11 @@ failover() {
   local count=150 tmp; tmp="$(mktemp)"
   echo "  -- $name ($mode): ping every ${INTERVAL}s from $src ${LO[$src]} to r-cloud ${LO[r-cloud]}"
 
-  docker exec "$(c "$src")" ping -i "$INTERVAL" -c "$count" -W 1 -I "${LO[$src]}" "${LO[r-cloud]}" > "$tmp" 2>&1 &
+  # iputils ping (netshoot in the router's namespace), not the router's BusyBox ping: since
+  # Phase 3 the routers have no default route, and BusyBox ping exits on the first
+  # "sendto: Network unreachable" during the split second OSPF needs to reroute.
+  docker run --rm --network "container:$(c "$src")" nicolaka/netshoot:v0.17 \
+    ping -i "$INTERVAL" -c "$count" -W 1 -I "${LO[$src]}" "${LO[r-cloud]}" > "$tmp" 2>&1 &
   local pid=$!
   sleep 3
 
@@ -130,9 +134,9 @@ failover() {
   fi
 
   wait "$pid"
-  # Longest run of missing sequence numbers (busybox ping starts at seq=0)
+  # Longest run of missing sequence numbers (iputils icmp_seq starts at 1; shifted to 0)
   local stats
-  stats="$(grep -o 'seq=[0-9]*' "$tmp" | cut -d= -f2 | sort -n | awk -v n="$count" '
+  stats="$(grep -o 'icmp_seq=[0-9]*' "$tmp" | cut -d= -f2 | awk '{print $1-1}' | sort -n | awk -v n="$count" '
       BEGIN { prev=-1; maxgap=0; gaps="" }
       { g=$1-prev-1; if (g>0) { gaps=gaps g " "; if (g>maxgap) maxgap=g }; prev=$1; recv++ }
       END { g=n-1-prev; if (g>0) { gaps=gaps g " "; if (g>maxgap) maxgap=g }

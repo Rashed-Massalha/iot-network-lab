@@ -182,7 +182,18 @@ test_paths() {
 test_back_door() {
   section "9. Management back door closed (probes from inside lab namespaces)"
   local mgmt_gw ts_ip node t out bad
-  mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' | awk '{print $1}')"
+  # The containerlab management network: once no node uses it, containerlab no longer
+  # creates it. Probe its default gateway address anyway (172.20.20.1).
+  local mgmt_users
+  if docker network inspect clab >/dev/null 2>&1; then
+    mgmt_users="$(docker network inspect clab -f '{{range .Containers}}{{.Name}} {{end}}' | xargs)"
+    [[ -z "$mgmt_users" ]] && pass "management network 'clab' exists but no container is attached" \
+                           || fail "containers on the management network: $mgmt_users"
+  else
+    pass "management network 'clab' does not exist (no lab node uses it)"
+  fi
+  mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' 2>/dev/null | awk '{print $1}')"
+  mgmt_gw="${mgmt_gw:-172.20.20.1}"
   ts_ip="$(ip -4 -o addr show tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)"
   [[ -n "$ts_ip" ]] || ts_ip="<no tailscale0>"
   for node in home-temperature "${ROUTERS[@]}"; do

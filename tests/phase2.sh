@@ -185,7 +185,8 @@ test_db_private() {
   # node has one (tests/phase3.sh test 9 checks that), so these all fail.
   local tb_ip t mgmt_gw
   tb_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$TB")"
-  mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' | awk '{print $1}')"
+  mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' 2>/dev/null | awk '{print $1}')"
+  mgmt_gw="${mgmt_gw:-172.20.20.1}"   # containerlab's default; the network is gone once no node uses it
   echo "    INFO probes from r-home's namespace (not pass/fail):"
   for t in "$mgmt_gw 8080 host-published UI via mgmt (Phase 2 path)" "$mgmt_gw 1883 host MQTT (bound to 127.0.0.1)" \
            "$tb_ip 8080 ThingsBoard Docker IP" "$TB_IP 8080 ThingsBoard UI through the lab"; do
@@ -197,7 +198,10 @@ test_db_private() {
 test_failover() {
   section "9. Failover to the cloud: L2 down during ping r-factory -> $TB_IP"
   local count=100 tmp; tmp="$(mktemp)"
-  docker exec "$(c r-factory)" ping -i 0.2 -c "$count" -W 1 -I "${LO[r-factory]}" "$TB_IP" > "$tmp" 2>&1 &
+  # iputils ping from netshoot: BusyBox ping exits on "Network unreachable" (no default
+  # route on routers since Phase 3) during the brief reroute; see tests/phase1.sh.
+  docker run --rm --network "container:$(c r-factory)" "$NETSHOOT" \
+    ping -i 0.2 -c "$count" -W 1 -I "${LO[r-factory]}" "$TB_IP" > "$tmp" 2>&1 &
   local pid=$!
   sleep 3
   docker exec "$(c r-factory)" ip link set eth1 down
@@ -210,7 +214,7 @@ test_failover() {
     && pass "after restore: back to r-isp1 ($got)" || fail "after restore: '$got'"
   wait "$pid"
   local stats recv maxgap
-  stats="$(grep -o 'seq=[0-9]*' "$tmp" | cut -d= -f2 | sort -n | awk -v n="$count" '
+  stats="$(grep -o 'icmp_seq=[0-9]*' "$tmp" | cut -d= -f2 | awk '{print $1-1}' | sort -n | awk -v n="$count" '
       BEGIN{prev=-1; m=0} {g=$1-prev-1; if(g>m)m=g; prev=$1; r++} END{g=n-1-prev; if(g>m)m=g; print r+0, m}')"
   rm -f "$tmp"
   read -r recv maxgap <<<"$stats"
