@@ -186,7 +186,7 @@ test_db_private() {
   local tb_ip t mgmt_gw
   tb_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$TB")"
   mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' 2>/dev/null | awk '{print $1}')"
-  mgmt_gw="${mgmt_gw:-172.20.20.1}"   # containerlab's default; the network is gone once no node uses it
+  mgmt_gw="${mgmt_gw:-172.20.20.1}"   # containerlab's default; the network may be absent (the smoke-test lab's destroy removes it)
   echo "    INFO probes from r-home's namespace (not pass/fail):"
   for t in "$mgmt_gw 8080 host-published UI via mgmt (Phase 2 path)" "$mgmt_gw 1883 host MQTT (bound to 127.0.0.1)" \
            "$tb_ip 8080 ThingsBoard Docker IP" "$TB_IP 8080 ThingsBoard UI through the lab"; do

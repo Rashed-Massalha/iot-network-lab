@@ -14,7 +14,7 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 ## [2026-12-20] Management network 'clab' no longer exists
 
 **Symptoms:** `tests/phase2.sh` INFO probes showed `service "host-published" unknown`: the management gateway address was empty.
-**Cause:** The tests read the gateway from `docker network inspect clab`. With every node on `network-mode: none`, containerlab no longer creates that network, so the lookup returned nothing.
+**Cause:** The tests read the gateway from `docker network inspect clab`. The network did not exist at that moment: `containerlab deploy` creates it (empty, since every node is on `network-mode: none`), but the base smoke-test lab, which uses the same network, removes it when it is destroyed earlier in `tests/run_all.sh`. (Corrected after the reboot recovery: the first version of this entry said containerlab no longer creates it.)
 **Fix:** Both tests fall back to containerlab's default gateway 172.20.20.1. `tests/phase3.sh` test 9 now also checks, as its own PASS/FAIL line, that the network is absent or has no containers.
 **Verification:** `docker network ls`: bridge, host, none, thingsboard_default. Test 9 passes with real targets.
 

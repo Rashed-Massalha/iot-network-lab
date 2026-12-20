@@ -291,10 +291,13 @@ reopens the back door.
   on through a send error. A manual check with L2 down for 4 s showed BusyBox ping dying
   after 10 replies while iputils got 40/40. The real rerouting gap is shorter than one
   0.2 s ping interval.
-- **No `clab` management network any more.** With no node using it, containerlab no
-  longer creates the Docker network `clab` (`docker network ls`: bridge, host, none,
-  thingsboard_default). The tests fall back to its default gateway 172.20.20.1 for the
-  back-door probes, and test 9 checks the network is absent.
+- **The `clab` management network is empty, and sometimes absent.** `containerlab deploy`
+  still creates the Docker network `clab` (172.20.20.0/24), but no lab node is attached to
+  it. The base smoke-test lab uses the same network, and its `destroy` removes it, so
+  during a `tests/run_all.sh` run it does not exist (`docker network ls`: bridge, host,
+  none, thingsboard_default). The tests fall back to its default gateway 172.20.20.1 for
+  the back-door probes. Test 9 passes if the network is absent **or** has no containers
+  attached (seen after the reboot recovery on 2026-12-20).
 - **Harmless deploy messages:** containerlab prints "failed to disable TX checksum offload
   for eth0" for every node. That is expected, because with `network-mode: none` there is
   no eth0. Logged in `problems.md`.

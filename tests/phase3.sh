@@ -182,15 +182,16 @@ test_paths() {
 test_back_door() {
   section "9. Management back door closed (probes from inside lab namespaces)"
   local mgmt_gw ts_ip node t out bad
-  # The containerlab management network: once no node uses it, containerlab no longer
-  # creates it. Probe its default gateway address anyway (172.20.20.1).
+  # The containerlab management network: deploy creates it (empty), but the base smoke-test
+  # lab's destroy removes it, so it may be absent. Either way no lab node may be attached.
+  # Probe its default gateway address anyway (172.20.20.1).
   local mgmt_users
   if docker network inspect clab >/dev/null 2>&1; then
     mgmt_users="$(docker network inspect clab -f '{{range .Containers}}{{.Name}} {{end}}' | xargs)"
     [[ -z "$mgmt_users" ]] && pass "management network 'clab' exists but no container is attached" \
                            || fail "containers on the management network: $mgmt_users"
   else
-    pass "management network 'clab' does not exist (no lab node uses it)"
+    pass "management network 'clab' does not exist (removed by the smoke-test lab's destroy)"
   fi
   mgmt_gw="$(docker network inspect clab -f '{{range .IPAM.Config}}{{if .Gateway}}{{.Gateway}} {{end}}{{end}}' 2>/dev/null | awk '{print $1}')"
   mgmt_gw="${mgmt_gw:-172.20.20.1}"
