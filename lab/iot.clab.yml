@@ -69,7 +69,7 @@ topology:
     - endpoints: ["r-factory:eth2", "r-isp2:eth1"]
     # L4  r-farm    10.0.0.13/30 <-> r-isp2 10.0.0.14/30  cost 10
     - endpoints: ["r-farm:eth1", "r-isp2:eth2"]
-    # L5  backup: r-isp1 10.0.0.17/30 <-> r-isp2 10.0.0.18/30  cost 100
+    # L5  backup: r-isp1 10.0.0.17/30 <-> r-isp2 10.0.0.18/30  cost 25
     - endpoints: ["r-isp1:eth3", "r-isp2:eth3"]
     # L6  r-isp1    10.0.0.21/30 <-> r-cloud 10.0.0.22/30 cost 10
     - endpoints: ["r-isp1:eth4", "r-cloud:eth1"]

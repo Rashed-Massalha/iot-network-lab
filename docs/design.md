@@ -63,7 +63,7 @@ can be demonstrated switched off and on.
 | L2 | r-factory eth1 10.0.0.5 | r-isp1 eth2 10.0.0.6 | 10.0.0.4/30 | 10 |
 | L3 | r-factory eth2 10.0.0.9 | r-isp2 eth1 10.0.0.10 | 10.0.0.8/30 | 20 |
 | L4 | r-farm eth1 10.0.0.13 | r-isp2 eth2 10.0.0.14 | 10.0.0.12/30 | 10 |
-| L5 (backup) | r-isp1 eth3 10.0.0.17 | r-isp2 eth3 10.0.0.18 | 10.0.0.16/30 | 100 |
+| L5 (backup) | r-isp1 eth3 10.0.0.17 | r-isp2 eth3 10.0.0.18 | 10.0.0.16/30 | 25 |
 | L6 | r-isp1 eth4 10.0.0.21 | r-cloud eth1 10.0.0.22 | 10.0.0.20/30 | 10 |
 | L7 | r-isp2 eth4 10.0.0.25 | r-cloud eth2 10.0.0.26 | 10.0.0.24/30 | 10 |
 
@@ -82,8 +82,17 @@ r-cloud eth3 (ThingsBoard, Phase 2).
 | r-cloud | 10.255.0.21 |
 
 Why the costs: normally Home goes Home → ISP 1 → cloud, Farm goes Farm → ISP 2 → cloud,
-and Factory prefers ISP 1 (cost 20 vs. 30 via ISP 2). The ISP 1 – ISP 2 link (cost 100)
+and Factory prefers ISP 1 (cost 20 vs. 30 via ISP 2). The ISP 1 – ISP 2 link (cost 25)
 is used only when another link fails.
+
+Why L5 is 25 and not 100 (changed in Phase 1, 2026-12-20): Factory is dual-homed, so
+OSPF also sees a path between the two ISPs *through the Factory site router*, costing
+L2 + L3 = 10 + 20 = 30. With L5 at 100, losing L6 sent Home's traffic through r-factory
+(total 50) instead of over the backup link (120), so a customer site carried other
+sites' traffic and, from Phase 5, would hit Factory's firewall. L5 must cost less than
+30 to win; at 25 the backup path costs 10 + 25 + 10 = 45 < 50. It still loses every
+normal comparison (for example ISP 1 → cloud: direct 10 vs. 25 + 10 = 35), so it is
+still only used when a link fails. The same holds for Farm when L7 fails.
 
 ## Phases
 
