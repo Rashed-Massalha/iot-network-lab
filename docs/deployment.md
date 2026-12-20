@@ -394,7 +394,7 @@ cd ~/iot-network-lab
 scripts/provision_tb.sh                                  # 2. profiles, devices, assets, tokens, dashboards (idempotent)
 containerlab deploy -t lab/iot.clab.yml --reconfigure    # 3. the lab; sensors start sending by themselves
 lab/attach-thingsboard.sh                                # 4. ThingsBoard's lab interface
-tests/phase4.sh                                          #    or FAILOVER=0 tests/phase4.sh (~1 min)
+tests/phase4.sh                                          # ~13 min; FAILOVER=0 ~1 min; ONLY="f4" runs one test
 ```
 
 Step 2 needs the tenant login in `.env` and `jq`. It prints one line per object (`ok`,
@@ -419,6 +419,7 @@ redeploy (`containerlab deploy ... --reconfigure`, then `lab/attach-thingsboard.
 ```bash
 docker logs --tail 20 clab-iot-home-temperature           # start, connect attempts, "MQTT connection up", exits
 docker exec clab-iot-home-temperature sh -c 'echo "{\"temperature\": 35}" > /tmp/i && mv /tmp/i /tmp/inject.json'
+docker exec clab-iot-home-temperature tail -n 3 /tmp/sensor.backlog   # last readings, with timestamps
 docker exec clab-iot-home-humidity touch /tmp/pause       # stop sending (connection stays open)
 docker exec clab-iot-home-humidity rm /tmp/pause          # resume
 ```

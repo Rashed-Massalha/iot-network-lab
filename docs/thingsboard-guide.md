@@ -257,7 +257,9 @@ for the host and your browser, not for sensors.
 The 18 sensor containers send a reading every 5 s over MQTT to 10.100.0.10:1883 (through
 the lab routers). `scripts/provision_tb.sh` created everything they need in ThingsBoard:
 device profiles, devices with server attributes, site assets and the dashboards. Design and
-value ranges: `docs/design.md` ("Sensor telemetry").
+value ranges: `docs/design.md` ("Sensor telemetry"). Every reading carries the time it was
+measured. After an outage the sensors send the missed readings again, so a chart that
+showed a gap during the outage fills in by itself once the connection is back (up to 1 hour).
 
 ### 6.1 The dashboards and what to check by eye
 
@@ -292,7 +294,8 @@ right, **Time window**) is **Realtime – last 30 minutes**; values update witho
 - [ ] The Farm dashboard: during irrigation (6 min of every 30 min, e.g. :00–:06 and
       :30–:36 UTC) water flow is 20–40 L/min, moisture rises and the tank level drops faster;
       otherwise water flow is 0.
-- [ ] The Overview chart lines continue without long gaps (a gap means data was missing).
+- [ ] The Overview chart lines continue without long gaps. (A gap during an outage should
+      fill in after it; reload the page if the chart does not redraw the old part.)
 
 ### 6.2 Live data, attributes and active status of one sensor
 
@@ -381,7 +384,7 @@ docker exec clab-iot-home-humidity rm /tmp/pause        # resume
 
 While paused, mosquitto_pub still sends MQTT keepalive pings every 30 s, and ThingsBoard
 counts them as activity, so the device stays **Active** (measured in Phase 4: active for the
-whole 60 s pause). To see a device become **Inactive**, cut its network instead, for example
+whole pause). "Active" therefore means "connected", not "sending data". To see a device become **Inactive**, cut its network instead, for example
 its switch port (checklist in 6.1): sw-home eth1–eth6 = temperature, humidity, front door,
 garage door, lights, power meter (same order on sw-factory and sw-farm as in
 `sensors/devices.conf`).
@@ -411,4 +414,4 @@ restore it from a database backup (3.8) if needed.
 | 1 | 2026-12-20 | No ThingsBoard changes (core network only). |
 | 2 | 2026-12-20 | Container renamed to `thingsboard` (recreated; devices, tokens and passwords verified unchanged). Second interface eth1 = 10.100.0.10/24 in the lab with route 10.0.0.0/8 via r-cloud, added from outside by `lab/attach-thingsboard.sh`. No changes to ThingsBoard's own settings, devices or rule chains. |
 | 3 | 2026-12-20 | No configuration changes. `tests/phase3.sh` publishes test `temperature` values to `test-sensor-01` from each of the 18 sensor containers over the lab, then resets the latest value to 24.5. |
-| 4 | 2026-12-20 | `scripts/provision_tb.sh`: 16 device profiles (one per sensor type, no alarm rules), 18 devices named like the sensor containers with server attributes `site`, `vlan`, `ip`, `mac`, `sensorType`, `inactivityTimeout` = 30000; asset profile `site`, assets `Home`, `Factory`, `Farm` with `Contains` relations to their devices; access tokens copied to `sensors/tokens/` (git-ignored). Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` imported from `thingsboard/dashboards/`. The 18 sensors send telemetry every 5 s. `tests/phase4.sh` restarts ThingsBoard once (F4) and injects one value (`temperature` 25.55) into `home-temperature`. No customers, no rule-chain or platform-setting changes. |
+| 4 | 2026-12-20 | `scripts/provision_tb.sh`: 16 device profiles (one per sensor type, no alarm rules), 18 devices named like the sensor containers with server attributes `site`, `vlan`, `ip`, `mac`, `sensorType`, `inactivityTimeout` = 30000; asset profile `site`, assets `Home`, `Factory`, `Farm` with `Contains` relations to their devices; access tokens copied to `sensors/tokens/` (git-ignored). Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` imported from `thingsboard/dashboards/`. The 18 sensors send telemetry every 5 s, with their own timestamps. `tests/phase4.sh` restarts ThingsBoard once (F4) and injects one value (`temperature` 25.55) into `home-temperature`. No customers, no rule-chain or platform-setting changes. |

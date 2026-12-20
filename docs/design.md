@@ -226,7 +226,7 @@ outer loop:  generator (awk, one JSON line every INTERVAL s)  |  mosquitto_pub -
 | Reading interval | 5 s | group env `INTERVAL` |
 | Client ID | the device name | `-i $DEVICE_NAME` |
 | Identity | access token of the ThingsBoard device (MQTT user name) | `sensors/tokens/<device>.token` (git-ignored, mode 600) bind-mounted read-only to `/run/secrets/token` of that sensor only |
-| Timestamps | set by ThingsBoard on arrival (no `ts` in the payload) | see "Timestamps" below |
+| Message | `{"ts": <ms>, "values": {...}}`, `ts` = time of measurement (sensor clock, whole seconds) | see "Timestamps and backlog" below |
 | TLS (Phase 6) | `MQTT_PORT=8883` + `MQTT_CAFILE` (+ `MQTT_CERT`/`MQTT_KEY` for X.509) | env only, no code change |
 
 **Token handling.** `sensor.sh` writes the token (and the TLS options) into a mosquitto_pub
@@ -244,25 +244,35 @@ loop's random 2-5 s delay:
   background thread about 1 s after the broker is back, with no random delay, so all
   sensors would reconnect at the same instant (measured in Phase 4, F4). So the generator
   checks the connection once per reading (`netstat`): when the established connection is
-  gone it logs "MQTT connection lost" and stops mosquitto_pub. QoS 1 messages still queued
-  in that dead connection are dropped with it.
+  gone it logs "MQTT connection lost" and stops mosquitto_pub.
 - A connection that is only silent (link cut, TCP still "established") is kept: TCP
-  retransmits, and the queued readings go out when the path is back (F3a). If it stays
-  silent, libmosquitto closes it after about 1.5-2 keepalives (about 55 s) and the rule
-  above applies (F3b).
+  retransmits, and the waiting readings go out when the path is back (F3a). If it stays
+  silent, libmosquitto closes it (measured: after about 55 s) and the rule above applies
+  (F3b).
 Measured behaviour: Phase 4 doc, test 7.
 
-**Timestamps.** ThingsBoard stamps each reading when it arrives. Delayed QoS 1 messages
-that arrive together (after an outage) get the same millisecond and overwrite each other,
-so most readings from an outage are not stored even though ThingsBoard acknowledged them
-(Phase 4, F3a/F3b). Client-side timestamps would keep them; open decision, see the
-Phase 4 doc.
+**Timestamps and backlog** (decided by the user, 2026-12-20). Each message carries the time
+it was measured, so a reading that arrives late is stored at the right time. All containers
+use the clock of the VM, so their times agree with ThingsBoard's. Each reading is also
+appended to `/tmp/sensor.backlog` in the sensor:
+- A new mosquitto_pub first resends the backlog, then continues live. Resending is
+  harmless: ThingsBoard keeps one value per key and timestamp, so a duplicate overwrites
+  itself.
+- The backlog is cut to its last 12 readings (1 min) once the connection has been healthy
+  for 60 s (same connection, TCP send queue empty), then every 30 s. Upper limit: 720
+  readings (1 hour); in a longer outage the oldest are lost.
+- Readings continue on schedule while disconnected.
+- The backlog is inside the container, so a lab redeploy empties it.
+- ThingsBoard replaces a "latest" value only with one that is not older
+  (`SQL_TS_UPDATE_BY_LATEST_TIMESTAMP=true`, the default), so a resend cannot turn the
+  dashboards back in time. Rule chains and later alarm rules do see resent readings a second
+  time (relevant for Phase 7).
 
 **Hooks** (for demos and tests, `docker exec clab-iot-<device> ...`):
 
 | File | Effect |
 |---|---|
-| `/tmp/inject.json` | the next reading is replaced by this file's JSON (sent once, then the file is deleted). Used for out-of-range demos. Write it atomically: `echo '{...}' > /tmp/i && mv /tmp/i /tmp/inject.json` |
+| `/tmp/inject.json` | the next reading is this file's JSON, e.g. `{"temperature": 35}` (used once, then the file is deleted; the sensor adds the timestamp). Used for out-of-range demos. Write it atomically: `echo '{...}' > /tmp/i && mv /tmp/i /tmp/inject.json` |
 | `/tmp/pause` | nothing is sent while the file exists; the MQTT connection stays open (keepalive pings only) |
 
 ### Value generators

@@ -54,7 +54,7 @@ containerlab destroy -t lab/iot.clab.yml --cleanup  # remove routers and links (
 tests/phase1.sh                                     # Phase 1 tests (~3 min; FAILOVER=0 for ~20 s)
 tests/phase2.sh                                     # Phase 2 tests (~3 min; RESTART=0 skips the ThingsBoard restart)
 tests/phase3.sh                                     # Phase 3 tests (~2 min)
-tests/phase4.sh                                     # Phase 4 tests (~12 min; FAILOVER=0 for ~1 min)
+tests/phase4.sh                                     # Phase 4 tests (~13 min; FAILOVER=0 for ~1 min)
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):

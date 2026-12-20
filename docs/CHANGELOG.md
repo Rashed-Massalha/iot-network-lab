@@ -2,6 +2,30 @@
 
 Newest entry first.
 
+## [2026-12-20 19:30] Phase 4: sensors send telemetry; devices, dashboards, failover with data
+
+**Summary:** The 18 sensors send a reading every 5 s to ThingsBoard over the lab, each over one persistent MQTT connection in a restart loop with a random 2–5 s delay. An idempotent script provisions 16 device profiles, 18 devices with attributes, 3 site assets, the token files and 4 dashboards. Readings carry their own timestamps and are sent again after a lost connection, so F1–F4 lose no data. Details: `docs/phases/phase-04-sensors-data.md`.
+
+**Files added / modified / deleted:**
+- Added `sensors/` (`sensor.sh`, `lib.awk`, `types/*.awk`, `devices.conf`, `ranges.conf`; `tokens/` is git-ignored), `scripts/provision_tb.sh`, `thingsboard/dashboards/` (generator, widget defaults, 4 dashboards), `tests/phase4.sh`, `tests/tb_query.py`, `tests/check_dashboards.py`, `docs/phases/phase-04-sensors-data.md`.
+- Modified `.gitignore`, `lab/iot.clab.yml`, `configs/sensors/sensor-init.sh`, `tests/run_all.sh`, `docs/thingsboard-guide.md` (section 6, log), `docs/design.md`, `docs/deployment.md` (section 13), `docs/problems.md`, `docs/phases/README.md`, `lab/README.md`.
+
+**Commands run on the server:**
+```bash
+scripts/provision_tb.sh
+containerlab deploy -t lab/iot.clab.yml --reconfigure && lab/attach-thingsboard.sh
+tests/run_all.sh                # base 4, P0 28, P1 28, P2 64, P3 44, P4 39: all PASS
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && FAILOVER=0 tests/phase4.sh      # ~1 min; without FAILOVER=0 ~13 min
+scripts/provision_tb.sh | tail -1                       # Done: 0 changes.
+docker logs --tail 5 clab-iot-home-temperature
+```
+
+**Notes / open issues:** Run `scripts/provision_tb.sh` before deploying on a new machine (the token files must exist). MQTT is still unencrypted (Phase 6). The look of the dashboards needs a check by eye (guide section 6.1).
+
 ## [2026-12-20 17:30] Phase 3: sites, switches, VLANs, 18 sensors; management back door closed
 
 **Summary:** Each site has a VLAN-filtering Linux-bridge switch, 6 sensor containers in VLANs 10/20/30 with fixed MACs, and an 802.1Q trunk to the site router, which routes between the VLANs with sub-interfaces (router-on-a-stick). The 9 sensor subnets are in OSPF. Every lab node now runs with `network-mode: none`, so nothing in the lab can reach the host except through r-cloud to ThingsBoard. No filtering and no telemetry yet. Details: `docs/phases/phase-03-sites.md`.

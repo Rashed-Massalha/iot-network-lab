@@ -4,19 +4,26 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
-## [2026-12-20] Delayed QoS 1 readings are acknowledged but mostly not stored (OPEN DECISION)
+## [2026-12-20] The pause/keepalive test was too short to prove its answer
 
-**Symptoms:** After a Home outage (F3a 15 s, F3b 90 s) the queued readings arrive together, ThingsBoard sends a PUBACK for each, but only 2–4 of them appear in the timeseries.
-**Cause:** The sensors send no timestamp, so ThingsBoard stamps each reading on arrival. Messages that arrive in the same TCP segment get the same millisecond, and ThingsBoard keeps one value per key and timestamp, so later ones overwrite earlier ones. Packet capture on r-cloud eth3 (F3a): 4 PUBLISH delivered and 4 PUBACKs, 2 readings stored.
-**Fix:** None yet; this is a design decision (asked in the Phase 4 report). Option: put a client-side `ts` (ms) in each message (`{"ts": ..., "values": {...}}`). All containers share the host clock, so the times would be right, the outage would be filled in afterwards, and the gap tests would then measure *lost* data instead of *delayed* data.
-**Verification:** `tests/phase4.sh` test 7 F3a/F3b prints "ThingsBoard acknowledged N PUBLISH … stored readings M".
+**Symptoms:** The first version of the Phase 4 pause test reported a "data gap 5.0 s" for a sensor that had been paused for over a minute.
+**Cause:** Two test mistakes. The gap window started at the pause, so it only saw the readings after it. And ThingsBoard looks for inactive devices only every 60 s (`DEFAULT_STATE_CHECK_INTERVAL`), so a pause of about 75 s could fall between two checks.
+**Fix:** The window starts 10 s before the pause, the pause lasts 130 s (two checks), and the test also prints how old `lastActivityTime` is.
+**Verification:** `tests/phase4.sh` test 7 K.
+
+## [2026-12-20] Delayed QoS 1 readings were acknowledged but mostly not stored (FIXED)
+
+**Symptoms:** After a Home outage (F3a 15 s, F3b 90 s) the waiting readings arrived together and ThingsBoard acknowledged them, but only 2-3 appeared in the timeseries (F3a capture: 4 PUBLISH, 4 PUBACKs, 2 stored). The stored Home data had gaps of about 26-28 s and 100-103 s.
+**Cause:** Two separate losses. (1) The sensors sent no timestamp, so ThingsBoard stamped each reading on arrival. Readings processed in the same millisecond got the same timestamp, and ThingsBoard keeps one value per key and timestamp. (2) When `sensor.sh` stops mosquitto_pub after a lost connection (entry below), the messages waiting inside it are gone.
+**Fix:** (User decision: client timestamps.) Messages are now `{"ts": <ms>, "values": {...}}` with the time of measurement. Each reading is also kept in a small backlog file that a new mosquitto_pub resends first; duplicates overwrite themselves because they have the same timestamp. Readings continue on schedule while disconnected. Details: `docs/design.md`, "Timestamps and backlog".
+**Verification:** `tests/phase4.sh` F3a, F3b and F4 check that the stored data of the affected sensors has no gap over 7 s across the outage.
 
 ## [2026-12-20] mosquitto_pub reconnects by itself, bypassing the random delay (FIXED)
 
 **Symptoms:** The Phase 4 prompt expected that in F3b (L1 down 90 s) "mosquitto_pub exits; the loop retries". In the first full test run no `mosquitto_pub exited` line appeared, ThingsBoard's `lastConnectTime` of the Home devices changed at the restore, and in F4 (ThingsBoard restart) all 18 sensors reconnected within the same second (first readings at +0.7 s after the attach for every device, 0 retry delays logged).
 **Cause:** `mosquitto_pub -l` runs libmosquitto's network loop in a background thread, which reconnects by itself about once per second, without exiting and without any random delay. Capture in F3b: at about 55 s the client gave up on the silent connection (no PINGRESP within the keepalive), sent FIN, and opened a new connection after the restore, resending its queued messages. ThingsBoard itself does not drop the session: its `transport.sessions.inactivity_timeout` is 600 s and it does not enforce the MQTT keepalive. mosquitto_pub exits by itself only when it cannot connect at all.
-**Fix:** `sensor.sh` watches the TCP connection once per reading. When the established connection is gone it logs "MQTT connection lost" and stops mosquitto_pub (its PID is recorded through a small `sh -c 'echo $$ …; exec mosquitto_pub'` wrapper). The generator waits in 1 s steps and leaves as soon as mosquitto_pub has exited, so the outer loop's random 2–5 s delay applies to every reconnect. It also logs every new connection ("MQTT connection up"). Trade-off: QoS 1 messages queued in the dead connection are dropped; with server-side timestamps they would mostly be overwritten anyway (entry above).
-**Verification:** `tests/phase4.sh` F4: retry delays between 2 and 5 s logged for all sensors, first readings spread over several seconds; F3b: new mosquitto_pub processes for the 6 Home sensors only.
+**Fix:** `sensor.sh` watches the TCP connection at every reading. When the established connection is gone it logs "MQTT connection lost" and stops mosquitto_pub (its PID is recorded through a small `sh -c 'echo $$ …; exec mosquitto_pub'` wrapper). The generator waits in 1 s steps and leaves as soon as mosquitto_pub has exited, so the outer loop's random 2–5 s delay applies to every reconnect. It also logs every new connection ("MQTT connection up"). Messages waiting inside the stopped mosquitto_pub are covered by the backlog (entry above).
+**Verification:** `tests/phase4.sh` F4: retry delays between 2 and 5 s logged for all sensors, new connections spread over several seconds; F3b: new mosquitto_pub processes for the 6 Home sensors only.
 
 ## [2026-12-20] First connect attempt after a deploy fails with "Error: Bad file descriptor"
 

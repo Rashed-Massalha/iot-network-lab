@@ -9,7 +9,7 @@ results, self-check commands, undo steps and open issues. Full design: `../desig
 | 1 | [Core network](phase-01-core-network.md) | done | 2026-12-20 | 6 FRR routers, 7 links, OSPF area 0 (1 s / 4 s); failover 0.2 s (link down) / 3.4 s (silent). L5 cost changed 100 → 25. |
 | 2 | [Cloud attachment](phase-02-cloud-attachment.md) | done | 2026-12-20 | ThingsBoard at 10.100.0.10 behind r-cloud (ext-container + netshoot helper); MQTT only via the lab routers; PostgreSQL private; `lab/attach-thingsboard.sh` recovers after restarts. |
 | 3 | [Sites](phase-03-sites.md) | done | 2026-12-20 | 3 VLAN switches, 18 sensors (fixed MACs), 802.1Q trunks, router-on-a-stick; no lab node has a management interface (back door closed). |
-| 4 | Sensors sending data | not started | | Persistent MQTT, devices and dashboards, failover tests. |
+| 4 | [Sensors sending data](phase-04-sensors-data.md) | done | 2026-12-20 | 18 sensors send every 5 s over one MQTT connection each; idempotent provisioning (profiles, devices, assets, tokens, 4 dashboards); failover with real data: no reading lost in F1–F4 thanks to client timestamps and a resend backlog. |
 | 5 | Security: network | not started | | ACLs, firewalls, OSPF auth, rate limits, logging. |
 | 6 | Security: encryption | not started | | MQTT over TLS, X.509, WireGuard. |
 | 7 | Security: application | not started | | Credentials, customers per site, rate limits, alarms. |
