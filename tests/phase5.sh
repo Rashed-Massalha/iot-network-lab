@@ -129,6 +129,8 @@ test_mtu() {
   local old; old="$(sh_node r-home 'cat /sys/class/net/eth1/mtu')"
   # A smaller link in the middle (as a WireGuard tunnel will be in Phase 6): L1 at 1400.
   on_node r-home ip link set eth1 mtu 1400; on_node r-isp1 ip link set eth1 mtu 1400
+  local t1; t1="$(ms)"; sleep 1; until [[ "$(ospf_full)" == 14 ]] && route_ok || (( $(ms) - t1 > 30000 )); do sleep 0.5; done
+  wait_fresh 30
   m="$(syn_mss big_publish home-temperature 6000)"; local got; got="$(cat /tmp/p5-big)"
   on_node r-home ip link set eth1 mtu "$old"; on_node r-isp1 ip link set eth1 mtu "$old"
   local t0; t0="$(ms)"; until [[ "$(ospf_full)" == 14 ]] && route_ok || (( $(ms) - t0 > 30000 )); do sleep 0.5; done
