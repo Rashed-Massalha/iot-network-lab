@@ -1,0 +1,18 @@
+# Phases
+
+One file per phase; each holds the summary, explanation, changes, commands, test
+results, self-check commands, undo steps and open issues. Full design: `../design.md`.
+
+| # | Phase | Status | Date | Summary |
+|---|---|---|---|---|
+| 0 | [Prep](phase-00-prep.md) | done | 2026-12-20 | Folder layout, design doc, ThingsBoard guide, images pinned (FRR 10.7.1), demo passwords replaced, resource baseline. |
+| 1 | [Core network](phase-01-core-network.md) | in progress | 2026-12-20 | 6 FRR routers, 7 links, OSPF area 0 with fast timers; failover tests. |
+| 2 | Cloud attachment | not started | | ThingsBoard inside the lab behind r-cloud. |
+| 3 | Sites | not started | | Switches, VLANs, 18 sensor containers. |
+| 4 | Sensors sending data | not started | | Persistent MQTT, devices and dashboards, failover tests. |
+| 5 | Security: network | not started | | ACLs, firewalls, OSPF auth, rate limits, logging. |
+| 6 | Security: encryption | not started | | MQTT over TLS, X.509, WireGuard. |
+| 7 | Security: application | not started | | Credentials, customers per site, rate limits, alarms. |
+| 8 | Demo packaging | not started | | Demo scripts and presentation story. |
+
+Run every phase's tests: `tests/run_all.sh`.

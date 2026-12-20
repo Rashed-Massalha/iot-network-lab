@@ -2,6 +2,34 @@
 
 Newest entry first.
 
+## [2026-12-20 15:45] Phase 0: prep (layout, design, passwords, images, guide)
+
+**Summary:** Prepared the repo and server for the real network: folder layout, the full target design, a ThingsBoard user guide and pinned images (FRR 10.7.1). The public ThingsBoard demo passwords were replaced with random ones kept only in `.env`. Details: `docs/phases/phase-00-prep.md`.
+
+**Files added / modified / deleted:**
+- Added `lab/`, `configs/frr/`, `sensors/`, `security/`, `demos/`, `tests/`, `docs/phases/` — layout for later phases.
+- Added `docs/design.md` — full target design; `docs/IoT network lab security plan.docx` — the source plan.
+- Added `scripts/change_tb_passwords.sh` — replaces the 3 demo passwords via the REST API, writes them to `.env`, never prints them.
+- Added `tests/lib.sh`, `tests/phase0.sh`, `tests/base.sh`, `tests/run_all.sh` — test helpers and suites.
+- Added `docs/thingsboard-guide.md`, `docs/phases/README.md`, `docs/phases/phase-00-prep.md`.
+- Modified `.env.example` (account placeholders), `.gitignore` (`backups/`), `docs/deployment.md` (pinned images, password step, tests).
+
+**Commands run on the server:**
+```bash
+docker pull quay.io/frrouting/frr:10.7.1; docker pull alpine:3.22; docker pull eclipse-mosquitto:2
+scripts/change_tb_passwords.sh            # twice (2nd run: all skipped)
+scripts/test_telemetry.sh 24.5
+free -h; df -h /; docker stats --no-stream
+tests/phase0.sh; tests/base.sh
+```
+
+**How to verify:**
+```bash
+cd ~/iot-network-lab && tests/phase0.sh && tests/base.sh   # 28 + 4 passed
+```
+
+**Notes / open issues:** FRR 10.7.1 image has no iptables/nft/conntrack (needed in Phase 5). VM password still to be changed by the user (`passwd`). No swap yet (user will add it).
+
 ## [2026-12-20 14:55] Publish repository to private GitHub repo
 
 **Summary:** The project is now backed up in a private GitHub repository. The server keeps the working copy; pushes go through a clone on the PC, because the server has no GitHub credentials.

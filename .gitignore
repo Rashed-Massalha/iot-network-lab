@@ -12,3 +12,6 @@ clab-*/
 # Editor / OS noise
 *.swp
 .DS_Store
+
+# Database backups (contain tokens and telemetry)
+backups/

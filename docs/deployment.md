@@ -30,6 +30,27 @@ Recorded on 2026-12-20 (Task 1).
 | PostgreSQL | `postgres:18` (server 18.7) |
 | MQTT test client | `eclipse-mosquitto:2` (mosquitto_pub) |
 | Lab test image | `alpine:3.22` |
+| FRR (routers) | `quay.io/frrouting/frr:10.7.1` (Phase 0) |
+
+### Pinned container images
+
+Always use these exact tags (pinned in Phase 0, 2026-12-20). To rebuild:
+
+```bash
+docker pull quay.io/frrouting/frr:10.7.1   # routers; newest stable FRR 10.x on 2026-12-20
+docker pull alpine:3.22                    # switches, sensors, smoke test
+docker pull eclipse-mosquitto:2            # mosquitto_pub / mosquitto_sub
+docker pull thingsboard/tb-node:4.3.1.9    # via docker compose pull
+docker pull postgres:18                    # via docker compose pull
+```
+
+| Image | Tag | Image ID |
+|---|---|---|
+| quay.io/frrouting/frr | 10.7.1 | e995beaa50fd (digest `sha256:e995beaa50fdc9edb35eadcfefa29b7f062cc06f2b812613789b68fa541554d2`) |
+| alpine | 3.22 | 49340b346798 |
+| eclipse-mosquitto | 2 | fa12172a0513 |
+| thingsboard/tb-node | 4.3.1.9 | 3795fa72d86f |
+| postgres | 18 | 5bf055c7e002 |
 
 Commands used to collect these:
 
@@ -142,10 +163,19 @@ docker compose ps
 ss -tln | grep -E ':(8080|1883|5432|7070|8883) '                 # only 0.0.0.0:8080 and 127.0.0.1:1883
 ```
 
-Open the UI at `http://<VM_IP>:8080`. Demo logins (change them immediately in the UI):
+Open the UI at `http://<VM_IP>:8080`. A fresh install has the public demo logins
 `sysadmin@thingsboard.org` / `sysadmin`, `tenant@thingsboard.org` / `tenant`,
-`customer@thingsboard.org` / `customer`. After changing the tenant password,
-update `TB_TENANT_PASSWORD` in `.env`.
+`customer@thingsboard.org` / `customer`. Replace them right away (Phase 0):
+
+```bash
+cd ~/iot-network-lab
+scripts/change_tb_passwords.sh            # random passwords -> .env (TB_SYSADMIN/TENANT/CUSTOMER_PASSWORD), never printed
+grep '^TB_.*_PASSWORD=' .env              # read them when you need to log in
+```
+
+The script is idempotent (accounts that already use the `.env` password are skipped).
+If you later change a password in the UI, update the matching key in `.env`.
+See `docs/thingsboard-guide.md` for using the UI.
 
 Useful operations:
 
@@ -215,3 +245,12 @@ git push github main
 To rebuild the VM from GitHub instead of copying the folder:
 `git clone https://github.com/<GITHUB_USER>/iot-network-lab.git ~/iot-network-lab`
 (needs GitHub credentials on the VM, since the repo is private), then continue at step 3.
+
+## 9. Tests
+
+```bash
+cd ~/iot-network-lab
+tests/run_all.sh          # every suite in order: base, phase0, phase1, ... with a summary
+tests/base.sh             # telemetry test + containerlab smoke test
+tests/phase0.sh           # layout, docs, ThingsBoard passwords, pinned images, no secrets in git
+```
