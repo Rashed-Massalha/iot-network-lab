@@ -49,7 +49,12 @@ else
   # A leftover end on one side (its peer is gone) would block re-creation: remove it.
   [[ $rc_has_if == yes ]] && { echo "link:   removing stale $RC:$RC_IF"; docker exec "$RC" ip link del "$RC_IF"; }
   [[ $tb_has_if == yes ]] && { echo "link:   removing stale $TB:$TB_IF"; in_tb "ip link del $TB_IF"; }
-  containerlab tools veth create --log-level warning -a "$RC:$RC_IF" -b "$TB:$TB_IF" >/dev/null
+  # containerlab logs to stderr; keep it quiet unless the command fails.
+  if ! out="$(containerlab tools veth create -a "$RC:$RC_IF" -b "$TB:$TB_IF" 2>&1)"; then
+    echo "$out" >&2
+    echo "ERROR: could not create the veth link" >&2
+    exit 1
+  fi
   echo "link:   created $RC:$RC_IF <-> $TB:$TB_IF"
 fi
 

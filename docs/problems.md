@@ -4,6 +4,13 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] attach-thingsboard.sh failed after a "quieter logs" edit
+
+**Symptoms:** In the final `tests/run_all.sh`, test 10 failed: after the ThingsBoard restart, `lab/attach-thingsboard.sh` exited 1 with `Invalid level: "warning"`, so tests 3-7 failed in the re-run (24 FAILs).
+**Cause:** I had added `--log-level warning` to `containerlab tools veth create`. containerlab 0.83.0 rejects that value. The earlier full run passed because it used the script before that edit.
+**Fix:** Removed the flag. The script now captures containerlab's output and prints it only when the veth creation fails.
+**Verification:** The script ran on the detached state (link created, address and route added, check OK) and again (all "already present"). The full `tests/run_all.sh` passed afterwards.
+
 ## [2026-12-20] tb-node image cannot configure its own lab interface
 
 **Symptoms:** Phase 2 plan option (a) (`cap_add: NET_ADMIN` on ThingsBoard, then `ip addr add` inside it) is not possible: `docker exec thingsboard sh -c 'command -v ip'` finds nothing; `id` shows uid 799 (thingsboard), not root.
