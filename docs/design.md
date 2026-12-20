@@ -71,7 +71,7 @@ Trunks to the site switches (Phase 3): r-home eth2, r-factory eth3, r-farm eth2.
 
 ### Site LANs (built in Phase 3)
 
-Per site: switch `sw-<site>` (Linux bridge `br0`, VLAN filtering, image `iot-lab/switch:1.0`),
+Per site: switch `sw-<site>` (Linux bridge `br0`, VLAN filtering, image `iot-lab/switch:1.1`),
 6 sensors, router-on-a-stick on the site router.
 
 | Switch port | Role | VLAN |
@@ -80,7 +80,7 @@ Per site: switch `sw-<site>` (Linux bridge `br0`, VLAN filtering, image `iot-lab
 | eth3, eth4 | access (untagged, PVID) | 20 |
 | eth5, eth6 | access (untagged, PVID) | 30 |
 | eth7 | trunk to the site router (802.1Q tagged) | 10, 20, 30 |
-| eth8+ | reserved: spare ports for the dead-VLAN / rogue-device demos (Phase 5) | — |
+| eth8+ | spare ports (Phase 5). sw-home eth8 = attacker node `rogue-home` (MAC `02:00:01:99:00:66`, no address until a demo uses it) | 999 (dead VLAN; 30 while `dead-vlan` is off) |
 
 - No port is in VLAN 1 (`vlan_default_pvid 0`). Port maps: `configs/switches/sw-<site>.conf`.
 - Site router sub-interfaces `<trunk>.10/.20/.30` (eth2.x on r-home and r-farm, eth3.x on
@@ -207,6 +207,64 @@ Built in Phases 5–7, each with an on/off toggle and a before/after test:
 - one ThingsBoard customer per site
 - inactivity and anomaly alarms
 - no default passwords
+
+## Network-layer security (built in Phase 5)
+
+Nine independent toggles, `security/<measure>.sh on|off|status`. The wanted state is in
+`security/state.conf` (all on). Rules are in `configs/security/`.
+
+| Measure | Where | "On" means |
+|---|---|---|
+| vlan-acl | r-home, r-factory, r-farm | nothing is routed from one VLAN to another at the same site; a packet from a VLAN must have a source address of that VLAN |
+| site-isolation | r-home, r-factory, r-farm | nothing from sensors to other sites' subnets, nothing from other sites to sensors |
+| dead-vlan | switches | spare ports in VLAN 999: no gateway, not on the trunk |
+| mac-allowlist | switches | each sensor port accepts only its sensor's fixed MAC (nftables, bridge family) |
+| drop-logging | r-home, r-factory, r-farm, r-cloud | every drop is logged as `<router> <measure>/<rule>`, at most 10 lines/s per rule |
+| ospf-passive | r-home, r-factory, r-farm | no OSPF on the VLAN interfaces; the subnets stay announced |
+| ospf-auth | all 6 routers | HMAC-SHA256 on every router link **and** on the VLAN interfaces |
+| cloud-firewall | r-cloud | default deny; only site subnets to 10.100.0.10 on TCP 1883/8883 and ping, plus replies |
+| rate-limit | r-cloud | per sensor address, see below |
+
+**Always on (not a toggle):** MSS clamping on the four firewalled routers
+(`configs/security/baseline.nft`, loaded at deploy). In addition, every filter accepts ICMP
+"fragmentation needed" and errors of tracked connections before it drops anything. In
+nftables an *accept* in one table cannot overrule a *drop* in another, so this rule has to be
+in each filter.
+
+**How the toggles work**
+- Each measure is one nftables table, `iot_<measure>`. On = table loaded, off = table
+  deleted, so measures never touch each other's rules.
+- Every change to a router's firewall flushes connection tracking (`conntrack -F`), so open
+  connections are checked against the new rules. Allowed ones continue: the next packet
+  creates a new entry.
+- No firewall and no connection tracking on r-isp1 and r-isp2: after a reroute, the two
+  directions of a connection may use different ISPs, and a stateful firewall that sees only
+  one direction drops it.
+- OSPF settings are made at runtime with vtysh and never saved, so the key is not in git.
+
+### Rate limits
+
+| Limit (per source address, on r-cloud) | Value | Normal sensor | Why |
+|---|---|---|---|
+| New connections to 1883/8883 | 2 per second, burst 5 | 0; while reconnecting one SYN every 1-5 s | the restart loop waits 2-5 s between attempts, so it stays below the limit even in an outage |
+| Open connections | 3 | 1 | the live one, one left over from an outage, one being opened |
+| Packets | 100 per second, burst 500 | about 1 per second | leaves room for resending a backlog (up to 720 readings after an hour); TCP resends what is dropped |
+
+- The first and the third limit are checked before connection tracking, so a flood does not
+  fill the connection table.
+- While rate-limit is on, r-cloud forgets a silent TCP connection after 2 minutes instead of
+  5 days. Otherwise connections that died in an outage would count against the limit of 3 and
+  lock the sensor out. A live connection sends a keepalive every 30 s.
+- The plan's example was 2 open connections. 3 was chosen because two outages shortly after
+  each other can leave two dead connections.
+
+### Known limits of the network layer
+
+- Sensors in the **same** VLAN can still reach each other: that traffic stays on the switch
+  and never passes the router. ARP spoofing inside a VLAN is possible too; the MAC allowlist
+  checks the frame's sender, not the content of ARP messages.
+- Sensors can still ping the routers' own addresses (gateways, links, loopbacks).
+- MQTT is still unencrypted (Phase 6).
 
 ## Sensor telemetry (built in Phase 4)
 

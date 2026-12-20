@@ -4,6 +4,41 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-20] OSPF authentication only on router links would not stop the rogue router (plan corrected)
+
+**Symptoms:** The Phase 5 plan puts OSPF authentication on "all router-to-router links", but demo 05 expects authentication alone to refuse the rogue router. The rogue sits in a sensor VLAN, so it talks to r-home over a VLAN interface, not a router link.
+**Cause:** Authentication is set per interface. An interface without it accepts unsigned hellos.
+**Fix:** `security/ospf-auth.sh` also signs the three VLAN interfaces of each site router. They are passive anyway when ospf-passive is on; with it off, authentication is what keeps a rogue out.
+**Verification:** `demos/05-rogue-router.sh`: with only auth on, both sides send hellos but r-home forms no adjacency.
+
+## [2026-12-20] A rogue /32 route hijacks all three sites, not only Home
+
+**Symptoms:** The plan says the rogue router hijacks "Home's MQTT traffic". In demo 05 r-isp1 and even r-cloud also route 10.100.0.10 toward r-home.
+**Cause:** OSPF floods the rogue's route to every router in area 0, and a /32 beats r-cloud's own connected /24. Factory's and Farm's MQTT packets then go to r-home, where site isolation drops them (with it off they would reach the rogue too).
+**Fix:** None needed: ospf-auth and ospf-passive both prevent it. The demo shows the routes of r-home, r-isp1 and r-cloud. No reading is lost: the sensors resend their backlog afterwards.
+**Verification:** `demos/05-rogue-router.sh`.
+
+## [2026-12-20] Drop logging: the kernel log does not work inside the routers
+
+**Symptoms:** nftables `log` rules without a group write nothing when used in a container.
+**Cause:** `net.netfilter.nf_log_all_netns = 0` on the VM: the kernel accepts syslog-style logging only in the host's own network namespace. Changing that would need sudo and would mix the lab's lines into the VM's kernel log.
+**Fix:** Rules log to NFLOG group 5, and ulogd in each router writes `/var/log/iot-drops.log` (size limited to about 10 MB by `drop-logger.sh`). Read with `security/drop-log.sh`.
+**Verification:** `demos/10-drop-log.sh`.
+
+## [2026-12-20] The lab links have MTU 9500, so MSS clamping changes nothing yet
+
+**Symptoms:** The MSS seen on r-cloud eth3 is 9460, in both directions.
+**Cause:** containerlab gives its veth links MTU 9500. Clamping lowers the MSS only to what the outgoing link carries, and every link carries 9500.
+**Fix:** None needed now. The test lowers L1 to MTU 1400 for a moment and checks that r-home clamps the sensor's MSS to 1360 and that a 6000-byte message still arrives. It also showed that FRR resets an OSPF adjacency when an interface MTU changes (L1 was back after about 6 s). The clamp matters from Phase 6, when the WireGuard tunnel reduces the MTU.
+**Verification:** `tests/phase5.sh` test 6.
+
+## [2026-12-20] Smaller problems while building Phase 5
+
+- `pkill -f drop-logger.sh` inside `sh -c "..."` killed its own shell (the pattern is in its command line), so drop-logging never started. Fixed with the pattern `[d]rop-logger.sh`.
+- The rogue router's `log file` line failed (no permission) and FRR stopped reading the rest of its config, so the fake /32 was never announced. The line was removed, and the address is added with `ip` as well.
+- nftables does not accept `counter; }` on one line in a chain written inline; demo 09's counter table is now written over several lines.
+- Test 7 first measured an outage while switching auth that came from test 6 (the MTU reset above). BusyBox `ping` also exits at the first "Network unreachable". Test 7 now uses one ping per 0.1 s and waits for working routes first.
+
 ## [2026-12-20] The pause/keepalive test was too short to prove its answer
 
 **Symptoms:** The first version of the Phase 4 pause test reported a "data gap 5.0 s" for a sensor that had been paused for over a minute.

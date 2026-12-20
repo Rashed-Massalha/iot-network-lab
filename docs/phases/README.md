@@ -10,7 +10,7 @@ results, self-check commands, undo steps and open issues. Full design: `../desig
 | 2 | [Cloud attachment](phase-02-cloud-attachment.md) | done | 2026-12-20 | ThingsBoard at 10.100.0.10 behind r-cloud (ext-container + netshoot helper); MQTT only via the lab routers; PostgreSQL private; `lab/attach-thingsboard.sh` recovers after restarts. |
 | 3 | [Sites](phase-03-sites.md) | done | 2026-12-20 | 3 VLAN switches, 18 sensors (fixed MACs), 802.1Q trunks, router-on-a-stick; no lab node has a management interface (back door closed). |
 | 4 | [Sensors sending data](phase-04-sensors-data.md) | done | 2026-12-20 | 18 sensors send every 5 s over one MQTT connection each; idempotent provisioning (profiles, devices, assets, tokens, 4 dashboards); failover with real data: no reading lost in F1–F4 thanks to client timestamps and a resend backlog. |
-| 5 | Security: network | not started | | ACLs, firewalls, OSPF auth, rate limits, logging. |
+| 5 | [Security: network](phase-05-security-network.md) | done | 2026-12-21 | Nine on/off measures (VLAN ACL + source check, site isolation, dead VLAN, MAC allowlist, drop logging, passive OSPF, OSPF HMAC-SHA256, cloud default-deny, rate limits), MSS baseline, 10 before/after demos; all on by default, F1–F4 unchanged. |
 | 6 | Security: encryption | not started | | MQTT over TLS, X.509, WireGuard. |
 | 7 | Security: application | not started | | Credentials, customers per site, rate limits, alarms. |
 | 8 | Demo packaging | not started | | Demo scripts and presentation story. |

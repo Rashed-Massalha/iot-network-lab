@@ -32,7 +32,9 @@ Recorded on 2026-12-20 (Task 1).
 | Lab test image | `alpine:3.22` |
 | FRR (routers) | `quay.io/frrouting/frr:10.7.1` (Phase 0) |
 | Debug toolbox | `nicolaka/netshoot:v0.17` (Phase 2; never a lab node) |
-| Lab switches | `iot-lab/switch:1.0`, built locally from `images/switch/Dockerfile` (Phase 3) |
+| Lab routers | `iot-lab/router:1.0`, built locally from `images/router/Dockerfile`: FRR 10.7.1 + nftables 1.1.3, conntrack-tools 1.4.8, ulogd 2.0.9 (Phase 5) |
+| Lab switches | `iot-lab/switch:1.1`, built locally from `images/switch/Dockerfile`: iproute2 + nftables (Phase 5; 1.0 in Phase 3 had no nftables) |
+| Attacker toolbox | `iot-lab/attacker:1.0`, built locally from `images/attacker/Dockerfile`: nmap and nping 7.97, tcpdump, mosquitto clients, curl, iproute2, FRR 10.2 (Phase 5) |
 | Lab sensors | `eclipse-mosquitto:2` (Phase 3) |
 
 ### Pinned container images
@@ -315,9 +317,12 @@ cd ~/iot-network-lab
 docker pull nicolaka/netshoot:v0.17
 (cd thingsboard && docker compose up -d)                  # 1. ThingsBoard first
 until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080)" = 200 ]; do sleep 5; done
-docker image inspect iot-lab/switch:1.0 >/dev/null 2>&1 || docker build -t iot-lab/switch:1.0 images/switch   # Phase 3 switch image
+for i in router:1.0 switch:1.1 attacker:1.0; do          # local images (Phase 5), only if missing
+  docker image inspect iot-lab/$i >/dev/null 2>&1 || docker build -t iot-lab/$i images/${i%:*}
+done
 containerlab deploy -t lab/iot.clab.yml --reconfigure     # 2. lab (needs the running "thingsboard" container)
 lab/attach-thingsboard.sh                                 # 3. address + route inside ThingsBoard
+security/apply-state.sh                                   # 4. security measures from security/state.conf (Phase 5)
 tests/run_all.sh                                          # optional: everything
 ```
 
@@ -348,10 +353,10 @@ sensors, plus ThingsBoard attached. Design and MAC table: `docs/design.md`.
 
 ```bash
 cd ~/iot-network-lab
-docker build -t iot-lab/switch:1.0 images/switch     # Alpine 3.22 + iproute2; ~16.8 MB
+docker build -t iot-lab/switch:1.1 images/switch     # Alpine 3.22 + iproute2 + nftables
 ```
 
-If you change `images/switch/Dockerfile`, bump the tag (1.1, …) in the Dockerfile comment,
+If you change `images/switch/Dockerfile`, bump the tag (1.2, …) in the Dockerfile comment,
 `lab/iot.clab.yml` (group `switch`) and the image table above. The switches cannot install
 anything at start-up because they have no network access outside the lab.
 
@@ -394,6 +399,7 @@ cd ~/iot-network-lab
 scripts/provision_tb.sh                                  # 2. profiles, devices, assets, tokens, dashboards (idempotent)
 containerlab deploy -t lab/iot.clab.yml --reconfigure    # 3. the lab; sensors start sending by themselves
 lab/attach-thingsboard.sh                                # 4. ThingsBoard's lab interface
+security/apply-state.sh                                  # 5. security measures (section 14)
 tests/phase4.sh                                          # ~13 min; FAILOVER=0 ~1 min; ONLY="f4" runs one test
 ```
 
@@ -412,7 +418,8 @@ python3 tests/check_dashboards.py                    # (with .env loaded) every 
 
 **Changing sensor code** (`sensors/sensor.sh`, `lib.awk`, `types/*.awk`, `ranges.conf`):
 the files are bind-mounted, but a running shell keeps the version it started with, so
-redeploy (`containerlab deploy ... --reconfigure`, then `lab/attach-thingsboard.sh`).
+redeploy (`containerlab deploy ... --reconfigure`, then `lab/attach-thingsboard.sh` and
+`security/apply-state.sh`).
 
 **Logs and hooks:**
 
@@ -426,3 +433,42 @@ docker exec clab-iot-home-humidity rm /tmp/pause          # resume
 
 Tokens: never print them. To check that a sensor has one without showing it:
 `test -s sensors/tokens/home-temperature.token && echo present`.
+
+## 14. Network security measures (Phase 5)
+
+**Once per machine.** Build the three local images and add the OSPF key to `.env` (the
+command does not show the key):
+
+```bash
+for i in router:1.0 switch:1.1 attacker:1.0; do docker build -t iot-lab/$i images/${i%:*}; done
+grep -q '^OSPF_AUTH_KEY=' .env || printf 'OSPF_AUTH_KEY=%s\n' "$(openssl rand -hex 16)" >> .env
+```
+
+After changing a Dockerfile: bump the tag in its comment, in `lab/iot.clab.yml` and in the
+table in section 2, build, redeploy.
+
+**After every deploy:** `lab/attach-thingsboard.sh`, then `security/apply-state.sh`. A deploy
+starts with all measures off, except the dead VLAN and MSS clamping, which are part of the
+deploy. After a ThingsBoard restart only the attach script is needed: the rules on r-cloud
+name the interface and keep working when it comes back.
+
+```bash
+security/all.sh status                 # what is on now
+security/vlan-acl.sh off               # one measure: on | off | status
+security/apply-state.sh                # back to security/state.conf
+security/apply-state.sh --check        # only compare
+security/drop-log.sh all 20            # last 20 dropped packets per router
+security/drop-log.sh -f r-cloud        # follow
+demos/run_all.sh --quiet               # all 10 demos; demos/05-rogue-router.sh runs one, with narration
+```
+
+**Changing a rule:** edit the file in `configs/security/`, then switch the measure off and on
+(a running measure keeps the rules it was loaded with).
+
+**Changing the OSPF key:** change it in `.env`, then `security/ospf-auth.sh off` and `on`.
+
+**Not saved on purpose:** never run `write memory` in vtysh while ospf-auth is on. It would
+write the key into the bind-mounted `configs/frr/<router>/frr.conf`, which is in git.
+
+**Host and Tailscale access** to ThingsBoard (8080) is not changed by any measure: it does
+not pass r-cloud. No host port was opened, and the host firewall is untouched.

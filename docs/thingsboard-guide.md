@@ -252,6 +252,20 @@ From Phase 3 no lab node has a management interface, so the lab reaches ThingsBo
 **only** at 10.100.0.10 through r-cloud. The published port 8080 and `127.0.0.1:1883` are
 for the host and your browser, not for sensors.
 
+### 5.1 What the lab may reach since Phase 5
+
+With the security measures on (the default, `security/state.conf`), r-cloud lets only these
+through to 10.100.0.10 from the lab: MQTT (1883), MQTT over TLS (8883) and ping, and only from
+the site subnets. The web UI and REST API (8080), the edge port 7070 and everything else are
+**not reachable from the lab** any more. Nothing changes for you: `http://<VM_IP>:8080` from
+your PC, and `localhost:8080` / `127.0.0.1:1883` on the VM, go over ThingsBoard's Docker network
+and never pass r-cloud.
+
+Rate limits on r-cloud, per sensor address: 2 new MQTT connections per second (burst 5), at
+most 3 open connections, 100 packets per second. A device that hits them sees its connection
+attempts time out; the drops are logged (`security/drop-log.sh r-cloud`). A new device in a
+site subnet needs no firewall change. ThingsBoard's own settings were not touched.
+
 ## 6. The lab sensors and dashboards (Phase 4)
 
 The 18 sensor containers send a reading every 5 s over MQTT to 10.100.0.10:1883 (through
@@ -415,3 +429,4 @@ restore it from a database backup (3.8) if needed.
 | 2 | 2026-12-20 | Container renamed to `thingsboard` (recreated; devices, tokens and passwords verified unchanged). Second interface eth1 = 10.100.0.10/24 in the lab with route 10.0.0.0/8 via r-cloud, added from outside by `lab/attach-thingsboard.sh`. No changes to ThingsBoard's own settings, devices or rule chains. |
 | 3 | 2026-12-20 | No configuration changes. `tests/phase3.sh` publishes test `temperature` values to `test-sensor-01` from each of the 18 sensor containers over the lab, then resets the latest value to 24.5. |
 | 4 | 2026-12-20 | `scripts/provision_tb.sh`: 16 device profiles (one per sensor type, no alarm rules), 18 devices named like the sensor containers with server attributes `site`, `vlan`, `ip`, `mac`, `sensorType`, `inactivityTimeout` = 30000; asset profile `site`, assets `Home`, `Factory`, `Farm` with `Contains` relations to their devices; access tokens copied to `sensors/tokens/` (git-ignored). Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` imported from `thingsboard/dashboards/`. The 18 sensors send telemetry every 5 s, with their own timestamps. `tests/phase4.sh` restarts ThingsBoard once (F4) and injects one value (`temperature` 25.55) into `home-temperature`. No customers, no rule-chain or platform-setting changes. |
+| 5 | 2026-12-20 | No ThingsBoard changes. The lab network in front of it changed: from the lab only MQTT (1883/8883) and ping reach 10.100.0.10, with rate limits (section 5.1). Host and Tailscale access to 8080 unchanged. The Phase 5 tests publish one 6000-byte test value (`blob`) to `test-sensor-01`, and the demos stop live data for about 15 s (backfilled by the sensors). |

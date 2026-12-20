@@ -2,6 +2,31 @@
 
 Newest entry first.
 
+## [2026-12-21 00:30] Phase 5: network-layer security measures
+
+**Summary:** Nine security measures, each an on/off script with a before/after demo: VLAN ACL with source address check, site isolation, dead VLAN for spare ports, MAC allowlist, rate-limited drop logging, passive OSPF, OSPF HMAC-SHA256 authentication, default-deny firewall on r-cloud, rate limits. MSS clamping is always on. Default: all on. Failover F1–F4 passes with everything on. Details: `docs/phases/phase-05-security-network.md`.
+
+**Files added / modified / deleted:**
+- Added `images/router/`, `images/attacker/`, `configs/security/`, `security/`, `demos/01-10` + `lib.sh` + `run_all.sh`, `tests/phase5.sh`, `docs/phases/phase-05-security-network.md`.
+- Modified `images/switch/Dockerfile` (1.1), `lab/iot.clab.yml`, `configs/switches/`, `tests/run_all.sh`, `tests/phase3.sh`, `.env.example`, `docs/design.md`, `docs/deployment.md` (section 14), `docs/thingsboard-guide.md` (5.1, log), `docs/problems.md`, `docs/phases/README.md`, `lab/README.md`.
+
+**Commands run on the server:**
+```bash
+for i in router:1.0 switch:1.1 attacker:1.0; do docker build -t iot-lab/$i images/${i%:*}; done
+printf 'OSPF_AUTH_KEY=%s\n' "$(openssl rand -hex 16)" >> .env        # key not shown
+containerlab deploy -t lab/iot.clab.yml --reconfigure && lab/attach-thingsboard.sh && security/apply-state.sh
+tests/run_all.sh       # phases 0-4 PASS (security off); phase 5 54/56, test 6 fixed and repeated: PASS
+```
+
+**How to verify:**
+```bash
+security/all.sh status                 # 9 x on
+demos/run_all.sh --quiet               # 10 x PASS, about 6 min
+ONLY="toggles matrix" tests/phase5.sh  # about 1 min
+```
+
+**Notes / open issues:** After every deploy run `lab/attach-thingsboard.sh` and then `security/apply-state.sh`. Never `write memory` in vtysh while ospf-auth is on (the key would end up in `configs/frr/`). MQTT is still unencrypted (Phase 6).
+
 ## [2026-12-20 19:30] Phase 4: sensors send telemetry; devices, dashboards, failover with data
 
 **Summary:** The 18 sensors send a reading every 5 s to ThingsBoard over the lab, each over one persistent MQTT connection in a restart loop with a random 2–5 s delay. An idempotent script provisions 16 device profiles, 18 devices with attributes, 3 site assets, the token files and 4 dashboards. Readings carry their own timestamps and are sent again after a lost connection, so F1–F4 lose no data. Details: `docs/phases/phase-04-sensors-data.md`.

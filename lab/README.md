@@ -3,9 +3,13 @@
 `iot.clab.yml` is the whole lab (lab name `iot`). Phase 1: 6 routers and 7 links. Phase 2:
 ThingsBoard attached behind r-cloud. Phase 3: per site a VLAN switch and 6 sensors; no node
 has a management interface (`network-mode: none`), so use `docker exec`. Phase 4: the
-sensors send telemetry to ThingsBoard (`sensors/sensor.sh`).
+sensors send telemetry to ThingsBoard (`sensors/sensor.sh`). Phase 5: `rogue-home`, an idle
+attacker on sw-home's spare port eth8, and the security toggles in `security/`.
 
-## Current topology (Phase 3)
+Phases 1–4 tests expect the open network: run them through `tests/run_all.sh`, or switch the
+measures off first (`security/all.sh off`, afterwards `security/apply-state.sh`).
+
+## Current topology (Phase 5)
 
 ```mermaid
 graph TD
@@ -30,6 +34,7 @@ graph TD
   swf["sw-factory"] -- "trunk eth7 ↔ eth3 · VLAN 10/20/30" --- factory
   swm["sw-farm"] -- "trunk eth7 ↔ eth2 · VLAN 10/20/30" --- farm
   hs["Home sensors<br/>V10 temperature, humidity<br/>V20 front-door, garage-door<br/>V30 lights, power-meter<br/>10.1.x.11-12"] --- swh
+  rogue["rogue-home (attacker)<br/>spare port eth8 · VLAN 999"] -.- swh
   fs["Factory sensors<br/>V10 vibration, motor-temp<br/>V20 pressure, flow<br/>V30 gas-leak, smoke<br/>10.2.x.11-12"] --- swf
   ms["Farm sensors<br/>V10 moisture, soil-ph<br/>V20 humidity, wind-speed<br/>V30 tank-level, water-flow<br/>10.3.x.11-12"] --- swm
 ```
@@ -44,17 +49,20 @@ Interface-level plan: `docs/design.md`.
 ## Commands (run from the repo root, `~/iot-network-lab`)
 
 ```bash
-docker build -t iot-lab/switch:1.0 images/switch    # once: local switch image (Phase 3)
+for i in router:1.0 switch:1.1 attacker:1.0; do docker build -t iot-lab/$i images/${i%:*}; done   # once: local images (Phase 5)
 (cd thingsboard && docker compose up -d)            # ThingsBoard must be running first
 scripts/provision_tb.sh                             # ThingsBoard devices + sensor token files, BEFORE deploy (Phase 4)
 containerlab deploy  -t lab/iot.clab.yml            # start (about 10 s; OSPF FULL a few s later)
 lab/attach-thingsboard.sh                           # address + route inside ThingsBoard (rerun after any ThingsBoard restart)
+security/apply-state.sh                             # security measures from security/state.conf, after every deploy (Phase 5)
 containerlab inspect -t lab/iot.clab.yml            # list nodes (no management IPs since Phase 3)
 containerlab destroy -t lab/iot.clab.yml --cleanup  # remove routers and links (ThingsBoard keeps running)
 tests/phase1.sh                                     # Phase 1 tests (~3 min; FAILOVER=0 for ~20 s)
 tests/phase2.sh                                     # Phase 2 tests (~3 min; RESTART=0 skips the ThingsBoard restart)
 tests/phase3.sh                                     # Phase 3 tests (~2 min)
 tests/phase4.sh                                     # Phase 4 tests (~13 min; FAILOVER=0 for ~1 min)
+tests/phase5.sh                                     # Phase 5 tests (~25 min; ONLY="toggles matrix" runs single tests)
+tests/run_all.sh                                    # everything: phases 0-4 with security off, then phase 5
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):
