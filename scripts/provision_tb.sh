@@ -143,7 +143,14 @@ echo "[tokens]"
 for row in "${ROWS[@]}"; do
   read -r name _ <<<"$row"
   f="$TOKDIR/$name.token"
-  tok="$(must GET "/api/device/${DEVICE_ID[$name]}/credentials" | jq -r 'select(.credentialsType == "ACCESS_TOKEN") | .credentialsId')"
+  creds="$(must GET "/api/device/${DEVICE_ID[$name]}/credentials")"
+  if [[ "$(jq -r .credentialsType <<<"$creds")" == X509_CERTIFICATE ]]; then
+    # Phase 6 x509 is on: the device logs in with its certificate; the token file is kept, so
+    # security/x509.sh off can give the device the same token back
+    [[ -s "$f" ]] || { echo "ERROR: $name uses X.509 and $f is missing" >&2; exit 1; }
+    say ok "token $f (device uses its X.509 certificate now; token kept for x509 off)"; continue
+  fi
+  tok="$(jq -r 'select(.credentialsType == "ACCESS_TOKEN") | .credentialsId' <<<"$creds")"
   [[ -n "$tok" ]] || { echo "ERROR: $name has no access-token credentials" >&2; exit 1; }
   if [[ -f "$f" && "$(tr -d ' \r\n' < "$f")" == "$tok" ]]; then
     say ok "token $f"
@@ -153,7 +160,7 @@ for row in "${ROWS[@]}"; do
     say written "token $f"
   fi
 done
-unset tok
+unset tok creds
 
 # ---- 5. dashboards ------------------------------------------------------------------
 echo "[dashboards]"
