@@ -15,3 +15,6 @@ clab-*/
 
 # Database backups (contain tokens and telemetry)
 backups/
+
+# Phase 4: per-device MQTT access tokens (written by scripts/provision_tb.sh, mode 600)
+sensors/tokens/
