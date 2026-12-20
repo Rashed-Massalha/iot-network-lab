@@ -188,3 +188,30 @@ containerlab inspect -t test.clab.yml
 containerlab destroy -t test.clab.yml --cleanup
 docker ps -a --filter label=containerlab  # must be empty
 ```
+
+## 8. Source control (GitHub)
+
+The repo is mirrored to a **private** GitHub repo. The server is the working copy;
+it has no GitHub credentials, so pushes go through a clone on the PC (with `gh auth login` done there).
+
+One-time setup on the PC:
+
+```bash
+gh repo create <GITHUB_USER>/iot-network-lab --private
+git clone ssh://<VM_USER>@<VM_IP>/home/<VM_USER>/iot-network-lab
+cd iot-network-lab
+git remote rename origin server
+git remote add github https://github.com/<GITHUB_USER>/iot-network-lab.git
+git push -u github main
+```
+
+After each commit on the server, from the PC clone:
+
+```bash
+git pull server main
+git push github main
+```
+
+To rebuild the VM from GitHub instead of copying the folder:
+`git clone https://github.com/<GITHUB_USER>/iot-network-lab.git ~/iot-network-lab`
+(needs GitHub credentials on the VM, since the repo is private), then continue at step 3.

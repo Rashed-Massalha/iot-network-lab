@@ -2,6 +2,31 @@
 
 Newest entry first.
 
+## [2026-12-20 14:55] Publish repository to private GitHub repo
+
+**Summary:** The project is now backed up in a private GitHub repository. The server keeps the working copy; pushes go through a clone on the PC, because the server has no GitHub credentials.
+
+**Files added / modified / deleted:**
+- Modified `docs/CHANGELOG.md` — this entry.
+- Modified `docs/deployment.md` — added "8. Source control (GitHub)" with the push workflow.
+
+**Commands run on the server:**
+```bash
+# none on the server besides committing the docs; on the PC:
+gh repo create <GITHUB_USER>/iot-network-lab --private
+git clone ssh://<VM_USER>@<VM_IP>/home/<VM_USER>/iot-network-lab
+git remote add github https://github.com/<GITHUB_USER>/iot-network-lab.git
+git push -u github main
+```
+
+**How to verify:**
+```bash
+gh repo view <GITHUB_USER>/iot-network-lab --json visibility,url   # "PRIVATE"
+git ls-remote https://github.com/<GITHUB_USER>/iot-network-lab.git main   # same hash as: git -C ~/iot-network-lab rev-parse main
+```
+
+**Notes / open issues:** The server cannot push directly. To push from the server instead, add a GitHub deploy key (write access) for the VM later.
+
 ## [2026-12-20 14:40] Base environment: ThingsBoard + Containerlab smoke test
 
 **Summary:** Set up the base pieces of the IoT network lab on the home Ubuntu 24.04 VM: Docker, Docker Compose and containerlab, ThingsBoard CE 4.3.1.9 with PostgreSQL 18 (demo data loaded), an MQTT end-to-end telemetry test, and a two-node containerlab smoke test. The real network topology is not built yet.
