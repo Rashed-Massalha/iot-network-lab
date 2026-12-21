@@ -21,6 +21,9 @@ set -uo pipefail
 . "$(dirname "$0")/../security/lib.sh"
 . "$PROJECT_DIR/tests/lib.sh"
 load_env
+# Phase 7: the application-layer measures stay off in this file (tests/run_all.sh switches them
+# off first); the demos' restore uses this copy of the wanted state with them off.
+P6_STATE="$(state_with_off $APP_MEASURES)"; export IOT_STATE_CONF="$P6_STATE"; trap 'rm -f "$P6_STATE"' EXIT
 
 Q="python3 tests/tb_query.py"
 TB_IP=10.100.0.10
@@ -29,7 +32,8 @@ iso() { date -u -d "@$(( $1 / 1000 ))" +%Y-%m-%dT%H:%M:%SZ; }
 le() { awk -v a="$1" -v b="$2" 'BEGIN{exit !(a<=b)}'; }
 max_gap() { $Q gaps "$@" | awk '{split($2,a,"="); if (a[2]+0 > m) m = a[2]+0} END {printf "%.1f", m}'; }
 wait_fresh() { local i; for ((i=0; i<$1; i+=3)); do $Q fresh 12 >/dev/null 2>&1 && return 0; sleep 3; done; return 1; }
-all_on() { security/all.sh on >/dev/null 2>&1; [[ "$(security/all.sh status | grep -vc ': on')" == 0 ]]; }
+p56_status() { security/all.sh status network; security/all.sh status encryption; }   # the 12 measures of Phases 5-6
+all_on() { security/all.sh on network >/dev/null 2>&1; security/all.sh on encryption >/dev/null 2>&1; [[ "$(p56_status | grep -vc ': on')" == 0 ]]; }
 attempts_of() { docker logs --since "$(iso "$2")" "$(c "$1")" 2>&1 | grep -c 'connect attempt'; }
 conns_on() {  # PORT -> "sensors with exactly one ESTABLISHED connection to TB:PORT" / "total connections"
   local d n one=0 tot=0; for d in "${SENSORS[@]}"; do
@@ -97,7 +101,7 @@ test_tls_listener() {
 
 test_all_on() {
   section "4. ALL ON (Phase 5 + Phase 6): sensors unaffected"
-  all_on && pass "all 12 measures on" || fail "not all on: $(security/all.sh status | grep -v ': on' | xargs)"
+  all_on && pass "all 12 measures on" || fail "not all on: $(p56_status | grep -v ': on' | xargs)"
   wait_fresh 90; local s; s="$(ms)"; sleep 45
   local o; o="$($Q fresh 15 2>&1)" && pass "18 of 18 devices active, every key newer than 15 s" || fail "$(grep BAD <<<"$o" | xargs)"
   local g; g="$(max_gap "$((s - 5000))" "$(ms)" "${SENSORS[@]}")"
@@ -174,7 +178,7 @@ test_failover() {
   T_PASS=$((T_PASS + $(grep -c '^  PASS' <<<"$o"))); T_FAIL=$((T_FAIL + $(grep -c '^  FAIL' <<<"$o")))
   [[ $rc == 0 ]] && pass "F1-F4 with all 12 measures on: $(tail -1 <<<"$o")" || fail "F1-F4: $(tail -1 <<<"$o")"
   F4_CPU="$(grep -E 'ThingsBoard CPU' <<<"$o" | sed 's/^ *//')"
-  [[ "$(security/all.sh status | grep -vc ': on')" == 0 ]] && pass "all measures still on afterwards (ThingsBoard restart included)" || fail "state changed: $(security/all.sh status | grep -v ': on' | xargs)"
+  [[ "$(p56_status | grep -vc ': on')" == 0 ]] && pass "all measures still on afterwards (ThingsBoard restart included)" || fail "state changed: $(p56_status | grep -v ': on' | xargs)"
   local h; h="$(handshakes)"; echo "    handshakes before: $(xargs <<<"$h0"); after: $(xargs <<<"$h")"
   [[ "$(awk '$2 < 180' <<<"$h" | wc -l)" == 3 ]] && pass "the 3 tunnels are up after the failover tests (recent handshakes)" || fail "tunnels: $(xargs <<<"$h")"
 }
@@ -236,7 +240,7 @@ toggle_step() {  # MEASURE STATE EXPECTED_PORT: one switch while the sensors run
 test_toggles() {
   section "11. Toggles while the sensors run: one reconnect per sensor, no data loss"
   all_on || fail "not all measures on"
-  local m o bad=""; for m in $MEASURES; do o="$("security/$m.sh" on)"; [[ "$o" == *"(no change)"* ]] || bad+="[$o] "; done
+  local m o bad=""; for m in $NET_MEASURES $ENC_MEASURES; do o="$("security/$m.sh" on)"; [[ "$o" == *"(no change)"* ]] || bad+="[$o] "; done
   [[ -z "$bad" ]] && pass "all 12 measures on twice: second run reports 'no change'" || fail "second on: $bad"
   o="$(security/x509.sh on 2>&1)"; local s0; s0="$(ms)"; wait_fresh 60; s0="$(ms)"
   toggle_step x509 off 8883
@@ -257,7 +261,7 @@ test_redeploy() {
   containerlab deploy -t lab/iot.clab.yml --reconfigure >/tmp/p6-deploy.log 2>&1 && pass "lab redeployed" || fail "deploy failed: $(tail -3 /tmp/p6-deploy.log | xargs)"
   lab/attach-thingsboard.sh >/dev/null 2>&1 && pass "ThingsBoard attached" || fail "attach failed"
   local o; o="$(security/apply-state.sh 2>&1)" && pass "security/apply-state.sh: $(grep -c changed <<<"$o") measures applied" || fail "apply-state: $o"
-  o="$(security/apply-state.sh --check)" && pass "state matches security/state.conf ($(grep -c '^ok' <<<"$o") of 12)" || fail "$(grep DIFF <<<"$o")"
+  o="$(security/apply-state.sh --check)" && pass "state matches security/state.conf ($(grep -c '^ok' <<<"$o") of $(grep -c . <<<"$o"))" || fail "$(grep DIFF <<<"$o")"
   wait_fresh 120 && pass "all 18 sensors deliver again" || fail "sensors not fresh after the redeploy"
   sleep 5; local a; read -r a _ <<<"$(conns_on 8883)"; [[ $a == 18 ]] && pass "18 of 18 sensors on 8883 with X.509 after the redeploy" || fail "$a of 18 on 8883"
   local h; h="$(handshakes)"; [[ "$(awk '$2 < 180' <<<"$h" | wc -l)" == 3 ]] && pass "3 tunnels up after the redeploy" || fail "tunnels: $(xargs <<<"$h")"

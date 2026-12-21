@@ -36,9 +36,7 @@ ENC_AT_START="$(security/all.sh status encryption | grep -c ': on')"
 # The demos and test 9 restore the wanted state with apply-state.sh. While this file runs, the
 # wanted state of the Phase 6 measures is what it was at the start (off under tests/run_all.sh).
 if [[ $ENC_AT_START == 0 ]]; then
-  P5_STATE="$(mktemp /tmp/phase5-state.XXXXXX)"
-  awk -v enc="$ENC_MEASURES" 'BEGIN {n = split(enc, e, " "); for (i = 1; i <= n; i++) off[e[i]] = 1}
-       ($1 in off) {print $1, "off"; next} {print}' security/state.conf > "$P5_STATE"
+  P5_STATE="$(state_with_off $ENC_MEASURES $APP_MEASURES)"   # Phase 7 measures always off here
   export IOT_STATE_CONF="$P5_STATE"; trap 'rm -f "$P5_STATE"' EXIT
 fi
 
