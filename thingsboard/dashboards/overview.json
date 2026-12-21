@@ -22,6 +22,33 @@
     },
     "id": "538ee54e-3dee-570d-bb17-51178f49ad63"
    },
+   "5aeb83c2-e0d9-5928-af8d-226ec8f7d733": {
+    "alias": "All sensors",
+    "filter": {
+     "deviceNameFilter": "",
+     "deviceTypes": [
+      "door",
+      "flow",
+      "gas-leak",
+      "humidity",
+      "lights",
+      "moisture",
+      "motor-temp",
+      "power-meter",
+      "pressure",
+      "smoke",
+      "soil-ph",
+      "tank-level",
+      "temperature",
+      "vibration",
+      "water-flow",
+      "wind-speed"
+     ],
+     "resolveMultiple": true,
+     "type": "deviceType"
+    },
+    "id": "5aeb83c2-e0d9-5928-af8d-226ec8f7d733"
+   },
    "80e7e73c-73e9-5b11-957f-af2b6f9fdc32": {
     "alias": "factory-vibration",
     "filter": {
@@ -110,6 +137,12 @@
         "col": 16,
         "row": 9,
         "sizeX": 8,
+        "sizeY": 6
+       },
+       "f893636e-9778-55f2-92a7-b06b0c5871f7": {
+        "col": 0,
+        "row": 15,
+        "sizeX": 24,
         "sizeY": 6
        }
       }
@@ -1467,6 +1500,148 @@
     "sizeY": 6,
     "type": "timeseries",
     "typeFullFqn": "system.time_series_chart"
+   },
+   "f893636e-9778-55f2-92a7-b06b0c5871f7": {
+    "col": 0,
+    "config": {
+     "actions": {},
+     "alarmFilterConfig": {
+      "statusList": [
+       "ACTIVE"
+      ]
+     },
+     "alarmSearchStatus": "ACTIVE",
+     "alarmSeverityList": [],
+     "alarmSource": {
+      "dataKeys": [
+       {
+        "_hash": 0.1,
+        "color": "#2196f3",
+        "label": "Created time",
+        "name": "createdTime",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.2,
+        "color": "#4caf50",
+        "label": "Originator",
+        "name": "originatorDisplayName",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.3,
+        "color": "#f44336",
+        "label": "Type",
+        "name": "type",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.4,
+        "color": "#ffc107",
+        "label": "Severity",
+        "name": "severity",
+        "settings": {
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.5,
+        "color": "#607d8b",
+        "label": "Status",
+        "name": "status",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       }
+      ],
+      "entityAliasId": "5aeb83c2-e0d9-5928-af8d-226ec8f7d733",
+      "filterId": null,
+      "name": "alarms",
+      "type": "entity"
+     },
+     "alarmStatusList": [
+      "ACTIVE"
+     ],
+     "alarmTypeList": [],
+     "alarmsPollingInterval": 5,
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "displayTimewindow": true,
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "padding": "4px",
+     "searchPropagatedAlarms": false,
+     "settings": {
+      "alarmsTitle": "Active alarms (all sites)",
+      "allowAcknowledgment": true,
+      "allowAssign": false,
+      "allowClear": true,
+      "defaultPageSize": 10,
+      "defaultSortOrder": "-createdTime",
+      "displayActivity": true,
+      "displayDetails": true,
+      "displayPagination": true,
+      "enableFilter": true,
+      "enableSearch": true,
+      "enableSelectColumnDisplay": true,
+      "enableSelection": true,
+      "enableStickyAction": false,
+      "entitiesTitle": "Active alarms (all sites)"
+     },
+     "showLegend": false,
+     "showTitle": true,
+     "showTitleIcon": false,
+     "timewindow": {
+      "realtime": {
+       "realtimeType": 0,
+       "timewindowMs": 2592000000
+      },
+      "selectedTab": 0
+     },
+     "title": "Active alarms (all sites)",
+     "titleIcon": "warning",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400,
+      "padding": "5px 10px 5px 10px"
+     },
+     "titleTooltip": "",
+     "useDashboardTimewindow": false,
+     "widgetStyle": {}
+    },
+    "id": "f893636e-9778-55f2-92a7-b06b0c5871f7",
+    "row": 15,
+    "sizeX": 24,
+    "sizeY": 6,
+    "type": "alarm",
+    "typeFullFqn": "system.alarm_widgets.alarms_table"
    }
   }
  },

@@ -122,6 +122,12 @@
         "sizeX": 4,
         "sizeY": 3
        },
+       "5ce68a7b-b5c8-55bf-a12b-86cd77a55a39": {
+        "col": 0,
+        "row": 15,
+        "sizeX": 24,
+        "sizeY": 6
+       },
        "6294670e-1ed7-57ce-82f6-9a8ea2ae47b1": {
         "col": 16,
         "row": 3,
@@ -804,6 +810,148 @@
     "sizeY": 3,
     "type": "latest",
     "typeFullFqn": "system.cards.value_card"
+   },
+   "5ce68a7b-b5c8-55bf-a12b-86cd77a55a39": {
+    "col": 0,
+    "config": {
+     "actions": {},
+     "alarmFilterConfig": {
+      "statusList": [
+       "ACTIVE"
+      ]
+     },
+     "alarmSearchStatus": "ACTIVE",
+     "alarmSeverityList": [],
+     "alarmSource": {
+      "dataKeys": [
+       {
+        "_hash": 0.1,
+        "color": "#2196f3",
+        "label": "Created time",
+        "name": "createdTime",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.2,
+        "color": "#4caf50",
+        "label": "Originator",
+        "name": "originatorDisplayName",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.3,
+        "color": "#f44336",
+        "label": "Type",
+        "name": "type",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.4,
+        "color": "#ffc107",
+        "label": "Severity",
+        "name": "severity",
+        "settings": {
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       },
+       {
+        "_hash": 0.5,
+        "color": "#607d8b",
+        "label": "Status",
+        "name": "status",
+        "settings": {
+         "cellContentFunction": "",
+         "cellStyleFunction": "",
+         "useCellContentFunction": false,
+         "useCellStyleFunction": false
+        },
+        "type": "alarm"
+       }
+      ],
+      "entityAliasId": "c75bac32-b222-5a74-85b8-e41c052d4450",
+      "filterId": null,
+      "name": "alarms",
+      "type": "entity"
+     },
+     "alarmStatusList": [
+      "ACTIVE"
+     ],
+     "alarmTypeList": [],
+     "alarmsPollingInterval": 5,
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "configMode": "basic",
+     "displayTimewindow": true,
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "padding": "4px",
+     "searchPropagatedAlarms": false,
+     "settings": {
+      "alarmsTitle": "Farm: active alarms",
+      "allowAcknowledgment": true,
+      "allowAssign": false,
+      "allowClear": true,
+      "defaultPageSize": 10,
+      "defaultSortOrder": "-createdTime",
+      "displayActivity": true,
+      "displayDetails": true,
+      "displayPagination": true,
+      "enableFilter": true,
+      "enableSearch": true,
+      "enableSelectColumnDisplay": true,
+      "enableSelection": true,
+      "enableStickyAction": false,
+      "entitiesTitle": "Farm: active alarms"
+     },
+     "showLegend": false,
+     "showTitle": true,
+     "showTitleIcon": false,
+     "timewindow": {
+      "realtime": {
+       "realtimeType": 0,
+       "timewindowMs": 2592000000
+      },
+      "selectedTab": 0
+     },
+     "title": "Farm: active alarms",
+     "titleIcon": "warning",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400,
+      "padding": "5px 10px 5px 10px"
+     },
+     "titleTooltip": "",
+     "useDashboardTimewindow": false,
+     "widgetStyle": {}
+    },
+    "id": "5ce68a7b-b5c8-55bf-a12b-86cd77a55a39",
+    "row": 15,
+    "sizeX": 24,
+    "sizeY": 6,
+    "type": "alarm",
+    "typeFullFqn": "system.alarm_widgets.alarms_table"
    },
    "6294670e-1ed7-57ce-82f6-9a8ea2ae47b1": {
     "col": 16,

@@ -1,0 +1,50 @@
+{
+  "_comment": [
+    "Alarm rules of the 16 sensor device profiles (Phase 7). Loaded by security/tb-alarms.sh",
+    "through scripts/tb_alarm_rules.py. In ThingsBoard 4.3 an alarm rule is a calculated field",
+    "of type ALARM on the device profile (UI: Profiles -> Device profiles -> <profile> -> Alarm",
+    "rules). 'type' becomes the alarm type. Conditions: [key, operator, value]; 'any' = OR,",
+    "'all' = AND. Every alarm clears itself when its clear condition holds.",
+    "Normal ranges: sensors/ranges.conf. Thresholds are far outside them (24 h of data checked",
+    "on 2026-12-21), so normal operation raises no alarm."
+  ],
+  "offline": {
+    "type": "Device offline",
+    "severity": "MAJOR",
+    "details": "No data and no keepalive for 30 s (inactivityTimeout)"
+  },
+  "rules": [
+    {"profile": "temperature", "type": "High temperature",      "severity": "MAJOR",    "create": {"all": [["temperature", ">", 35]]},  "clear": {"all": [["temperature", "<=", 35]]}},
+    {"profile": "motor-temp",  "type": "Motor overheating",     "severity": "CRITICAL", "create": {"all": [["motorTemp", ">", 90]]},    "clear": {"all": [["motorTemp", "<=", 90]]}},
+    {"profile": "vibration",   "type": "High vibration",        "severity": "MAJOR",    "create": {"all": [["vibration", ">", 7.1]]},   "clear": {"all": [["vibration", "<=", 7.1]]}},
+    {"profile": "pressure",    "type": "Pressure out of range", "severity": "MAJOR",    "create": {"any": [["pressure", "<", 3], ["pressure", ">", 9]]}, "clear": {"all": [["pressure", ">=", 3], ["pressure", "<=", 9]]}},
+    {"profile": "gas-leak",    "type": "Gas leak",              "severity": "CRITICAL", "create": {"all": [["gas", ">", 50]]},          "clear": {"all": [["gas", "<=", 50]]}},
+    {"profile": "smoke",       "type": "Smoke detected",        "severity": "CRITICAL", "create": {"all": [["smoke", "==", 1]]},        "clear": {"all": [["smoke", "==", 0]]}},
+    {"profile": "tank-level",  "type": "Tank level low",        "severity": "WARNING",  "create": {"all": [["tankLevel", "<", 10]]},    "clear": {"all": [["tankLevel", ">=", 10]]}},
+    {"profile": "soil-ph",     "type": "Soil pH out of range",  "severity": "MINOR",    "create": {"any": [["ph", "<", 5.5], ["ph", ">", 7.5]]}, "clear": {"all": [["ph", ">=", 5.5], ["ph", "<=", 7.5]]}},
+    {"profile": "power-meter", "type": "High power",            "severity": "MAJOR",    "create": {"all": [["power", ">", 4000]]},      "clear": {"all": [["power", "<=", 4000]]}}
+  ],
+  "invalid": {
+    "type": "Invalid data",
+    "severity": "MAJOR",
+    "_comment": "Physically impossible values: a broken or tampered device. Per profile: key -> [min, max] (null = no limit).",
+    "ranges": {
+      "temperature": {"temperature": [-50, 100]},
+      "humidity":    {"humidity": [0, 100]},
+      "door":        {"open": [0, 1]},
+      "lights":      {"on": [0, 1], "brightness": [0, 100]},
+      "power-meter": {"power": [0, null], "energy": [0, null]},
+      "vibration":   {"vibration": [0, null]},
+      "motor-temp":  {"motorTemp": [-50, 250]},
+      "pressure":    {"pressure": [0, null]},
+      "flow":        {"flow": [0, null]},
+      "gas-leak":    {"gas": [0, null]},
+      "smoke":       {"smoke": [0, 1], "obscuration": [0, 100]},
+      "moisture":    {"moisture": [0, 100]},
+      "soil-ph":     {"ph": [0, 14]},
+      "wind-speed":  {"windSpeed": [0, null]},
+      "tank-level":  {"tankLevel": [0, 100]},
+      "water-flow":  {"waterFlow": [0, null]}
+    }
+  }
+}

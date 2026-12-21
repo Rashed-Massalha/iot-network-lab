@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the IoT lab dashboards (Phase 4) as ThingsBoard dashboard JSON files.
+"""Build the IoT lab dashboards (Phase 4; alarm tables Phase 7) as ThingsBoard dashboard JSON files.
 
     python3 thingsboard/dashboards/build_dashboards.py      # from the repo root
     scripts/provision_tb.sh                                 # imports/updates them
@@ -22,7 +22,7 @@ NS = uuid.UUID("6f1c5b1e-6d8a-4c55-9a43-1a2b3c4d5e6f")
 
 def load_defaults():
     d = {}
-    for name in ("value_card", "time_series_chart", "state_chart", "entities_table"):
+    for name in ("value_card", "time_series_chart", "state_chart", "entities_table", "alarms_table"):
         with open(os.path.join(HERE, "widget-defaults", name + ".json"), encoding="utf-8") as f:
             d[name] = json.load(f)
     return d
@@ -70,6 +70,12 @@ class Dash:
         aid = uid(self.id, "alias", name)
         self.aliases[aid] = {"id": aid, "alias": name, "filter": {
             "type": "entityName", "resolveMultiple": True, "entityType": "DEVICE", "entityNameFilter": prefix}}
+        return aid
+
+    def profile_alias(self, name, profiles):
+        aid = uid(self.id, "alias", name)
+        self.aliases[aid] = {"id": aid, "alias": name, "filter": {
+            "type": "deviceType", "resolveMultiple": True, "deviceTypes": profiles, "deviceNameFilter": ""}}
         return aid
 
     def add(self, kind, config, size_x, size_y, row, col, name):
@@ -192,6 +198,20 @@ def device_table(d, title, aliases, row, col, w, h, name, with_site=False):
                             "defaultPageSize": 20, "defaultSortOrder": "entityName", "displayPagination": True})
     d.add("entities_table", cfg, w, h, row, col, name)
 
+def alarm_table(d, title, alias, row, col, w, h, name):
+    """Phase 7: active alarms of the devices in the alias (alarm rules: security/tb-alarms.sh)."""
+    cfg = copy.deepcopy(W["alarms_table"]["defaultConfig"])
+    src = cfg["alarmSource"]
+    src.update({"type": "entity", "entityAliasId": alias, "name": "alarms", "filterId": None})
+    src["dataKeys"] = [k for k in src["dataKeys"] if k["name"] != "assignee"]
+    for i, k in enumerate(src["dataKeys"]):
+        k["_hash"] = round(0.1 + i / 10, 2)          # deterministic output
+    cfg.update({"title": title, "showTitle": True, "alarmStatusList": ["ACTIVE"], "alarmSearchStatus": "ACTIVE",
+                "alarmFilterConfig": {"statusList": ["ACTIVE"]}})
+    cfg["settings"].update({"alarmsTitle": title, "entitiesTitle": title, "allowAcknowledgment": True,
+                            "allowClear": True, "allowAssign": False, "defaultPageSize": 10})
+    d.add("alarms_table", cfg, w, h, row, col, name)
+
 def key(dev, k):
     return next(x for x in KEYS[dev] if x["key"] == k)
 
@@ -222,7 +242,9 @@ def site_dashboard(site, spec):
             ts_chart(d, g[0], series, 3, i * 8, f"chart/{i}")
         else:
             state_chart(d, g[0], series, 3, i * 8, f"chart/{i}", g[3], g[4])
-    device_table(d, f"{site} devices", [d.prefix_alias(f"{site} devices", spec["prefix"])], 9, 0, 24, 6, "table")
+    devs = d.prefix_alias(f"{site} devices", spec["prefix"])
+    device_table(d, f"{site} devices", [devs], 9, 0, 24, 6, "table")
+    alarm_table(d, f"{site}: active alarms", devs, 15, 0, 24, 6, "alarms")
     return d
 
 def overview():
@@ -232,6 +254,8 @@ def overview():
     ts_chart(d, "Home: temperature", [("home-temperature", key("home-temperature", "temperature"))], 9, 0, "chart/home")
     ts_chart(d, "Factory: vibration", [("factory-vibration", key("factory-vibration", "vibration"))], 9, 8, "chart/factory")
     ts_chart(d, "Farm: soil moisture", [("farm-moisture", key("farm-moisture", "moisture"))], 9, 16, "chart/farm")
+    profiles = sorted({v["type"] for v in DEVICES.values()})
+    alarm_table(d, "Active alarms (all sites)", d.profile_alias("All sensors", profiles), 15, 0, 24, 6, "alarms")
     return d
 
 def main():
