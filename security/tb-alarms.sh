@@ -50,7 +50,7 @@ on)
   # create the missing ones
   while IFS= read -r l; do
     p="$(jq -r .profile <<<"$l")"; pid="$(pid_of "$p")"; key="$pid|$(jq -r '.name + "|" + .sha' <<<"$l")"
-    cut -d'|' -f1-3 "$TMPD/have" | grep -qxF "$key" && continue
+    grep -qxF "$key" <(cut -d'|' -f1-3 "$TMPD/have") && continue   # no pipe: pipefail + grep -q
     jq --arg pid "$pid" '.body + {entityId: {entityType: "DEVICE_PROFILE", id: $pid}}' <<<"$l" \
       | tb_api POST /api/calculatedField >/dev/null \
       || { echo "$MEASURE: ERROR creating rule '$(jq -r .name <<<"$l")' on $p" >&2; exit 1; }

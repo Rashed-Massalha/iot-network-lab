@@ -2,13 +2,14 @@
 # login-lockout (Phase 7, ThingsBoard): system security settings (system administrator,
 # REST /api/admin/securitySettings; UI: Settings -> Security -> General):
 #   passwordPolicy.minimumLength   12   (ThingsBoard default 6)
-#   maxFailedLoginAttempts         5    (default empty = unlimited): after 5 wrong passwords
-#                                       in a row the account is disabled (locked) until an
-#                                       administrator enables it again; a successful login
-#                                       resets the counter
+#   maxFailedLoginAttempts         5    (default empty = unlimited): 5 wrong passwords in a row are
+#                                        allowed, the 6th locks (measured: ThingsBoard locks when the
+#                                        count goes above the setting). A locked account stays disabled
+#                                        until an administrator enables it again; a right password
+#                                        before that resets the count
 #   off: the ThingsBoard defaults (6, unlimited)
 # Applies to every account, also the tenant administrator the scripts use and the system
-# administrator. Unlock: docs/thingsboard-guide.md (Phase 7 section) or unlock_user below.
+# administrator. Unlock: docs/thingsboard-guide.md (section 3.10) or "unlock EMAIL" below.
 # Usage: security/login-lockout.sh on|off|status
 #        security/login-lockout.sh unlock EMAIL     (customer users; uses the tenant account)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -41,7 +42,7 @@ save() {  # save MIN_LEN MAX_FAILED("" = unlimited)
 
 case $1 in
 status)
-  if [[ $len == "$MIN_LEN" && $max == "$MAX_FAILED" ]]; then echo "$MEASURE: on (password min $len, lockout after $max failed logins)"
+  if [[ $len == "$MIN_LEN" && $max == "$MAX_FAILED" ]]; then echo "$MEASURE: on (password min $len, locked at failed login $((max + 1)))"
   elif [[ $len == "$DEF_MIN_LEN" && -z $max ]]; then echo "$MEASURE: off"
   else echo "$MEASURE: partial (password min $len, max failed logins '${max}')"; fi;;
 on)
