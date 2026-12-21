@@ -22,7 +22,7 @@ if [[ -z "$uid" ]]; then
           firstName: "Lockout", lastName: "Test"}' | tb_api POST "/api/user?sendActivationMail=false" | jq -r .id.id)" || exit 1
   link="$(tb_api GET "/api/user/$uid/activationLink")" || exit 1
   tok="${link##*activateToken=}"
-  jq -n --arg t "$tok" --arg p "${!PWV}" '{activateToken: $t, password: $p}' \
+  JQ_P="${!PWV}" jq -n --arg t "$tok" '{activateToken: $t, password: env.JQ_P}' \
     | curl -fsS -X POST "$TB_URL/api/noauth/activate?sendActivationMail=false" -H 'Content-Type: application/json' --data-binary @- >/dev/null \
     || { echo "tb_test_user: ERROR activating $U" >&2; exit 1; }
   echo "tb_test_user: $U created"

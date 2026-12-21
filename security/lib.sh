@@ -219,7 +219,7 @@ state_with_off() {
 
 # ThingsBoard system administrator REST (tenant profile, security settings): tb_sys_api METHOD PATH
 tb_sys_login() {
-  jq -n --arg u "${TB_SYSADMIN_USERNAME:-sysadmin@thingsboard.org}" --arg p "$TB_SYSADMIN_PASSWORD" '{username: $u, password: $p}' \
+  JQ_P="$TB_SYSADMIN_PASSWORD" jq -n --arg u "${TB_SYSADMIN_USERNAME:-sysadmin@thingsboard.org}" '{username: $u, password: env.JQ_P}' \
     | curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -er .token
 }
 tb_sys_api() {
@@ -234,7 +234,7 @@ tb_code() {
 # tb_user_login EMAIL PASSWORD_VARIABLE -> JWT (the password is read from the variable, never printed
 # and never on a command line: jq builds the body, curl reads it from stdin)
 tb_user_login() {
-  jq -n --arg u "$1" --arg p "${!2}" '{username: $u, password: $p}' \
+  JQ_P="${!2}" jq -n --arg u "$1" '{username: $u, password: env.JQ_P}' \
     | curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -er .token
 }
 # env_new_password VAR: appends VAR=<random 24 letters/digits> to .env (mode 600) and reloads it

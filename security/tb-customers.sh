@@ -54,7 +54,7 @@ ensure_user() {
   link="$(tb_api GET "/api/user/$uid/activationLink")" || return 1
   tok="$(grep -o 'activateToken=[^"&]*' <<<"$link" | head -1 | cut -d= -f2)"
   [[ -n "$tok" ]] || { echo "no activation token for $email" >&2; return 1; }
-  jq -n --arg t "$tok" --arg p "${!pv}" '{activateToken: $t, password: $p}' \
+  JQ_P="${!pv}" jq -n --arg t "$tok" '{activateToken: $t, password: env.JQ_P}' \
     | curl -fsS -X POST "$TB_URL/api/noauth/activate?sendActivationMail=false" -H 'Content-Type: application/json' -d @- >/dev/null \
     || { echo "activation of $email failed (password policy?)" >&2; return 1; }
   echo "created user $email (password in .env: $pv)" >&2

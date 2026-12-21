@@ -20,10 +20,10 @@ for f in docs/design.md docs/phases/README.md docs/phases/phase-00-prep.md docs/
 done
 
 section "ThingsBoard passwords"
-login_code() {
-  curl -s -o /dev/null -w '%{http_code}' -X POST "$TB_URL/api/auth/login" \
-    -H 'Content-Type: application/json' \
-    -d "$(jq -n --arg u "$1" --arg p "$2" '{username:$u,password:$p}')"
+login_code() {  # the password goes to jq through the environment and to curl on stdin (not visible in ps)
+  JQ_P="$2" jq -n --arg u "$1" '{username: $u, password: env.JQ_P}' \
+    | curl -s -o /dev/null -w '%{http_code}' -X POST "$TB_URL/api/auth/login" \
+        -H 'Content-Type: application/json' --data-binary @-
 }
 for role in sysadmin tenant customer; do
   user="$role@thingsboard.org"

@@ -9,7 +9,7 @@
 # Usage: demos/18-default-passwords.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
 title "ThingsBoard default passwords"
-try() { jq -n --arg u "$1" --arg p "$2" '{username: $u, password: $p}' \
+try() { JQ_P="$2" jq -n --arg u "$1" '{username: $u, password: env.JQ_P}' \
           | curl -s -o /dev/null -w '%{http_code}' -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @-; }
 say "An attacker who can reach the login page tries the install defaults."
 for a in sysadmin@thingsboard.org:sysadmin tenant@thingsboard.org:tenant customer@thingsboard.org:customer; do

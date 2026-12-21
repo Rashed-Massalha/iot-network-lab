@@ -9,7 +9,7 @@
 #                                        before that resets the count
 #   off: the ThingsBoard defaults (6, unlimited)
 # Applies to every account, also the tenant administrator the scripts use and the system
-# administrator. Unlock: docs/thingsboard-guide.md (section 3.10) or "unlock EMAIL" below.
+# administrator. Unlock: docs/thingsboard-guide.md (section 7.4) or "unlock EMAIL" below.
 # Usage: security/login-lockout.sh on|off|status
 #        security/login-lockout.sh unlock EMAIL     (customer users; uses the tenant account)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

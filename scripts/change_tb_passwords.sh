@@ -29,16 +29,16 @@ set_env() {
 # login_code USER PASS -> HTTP status of /api/auth/login
 login_code() {
   local body
-  body="$(jq -n --arg u "$1" --arg p "$2" '{username:$u,password:$p}')"
+  body="$(JQ_P="$2" jq -n --arg u "$1" '{username: $u, password: env.JQ_P}')"
   curl -s -o /dev/null -w '%{http_code}' -X POST "$TB_URL/api/auth/login" \
-    -H 'Content-Type: application/json' -d "$body"
+    -H 'Content-Type: application/json' --data-binary @- <<<"$body"
 }
 
 # login_token USER PASS -> JWT
 login_token() {
   local body
-  body="$(jq -n --arg u "$1" --arg p "$2" '{username:$u,password:$p}')"
-  curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' -d "$body" | jq -er .token
+  body="$(JQ_P="$2" jq -n --arg u "$1" '{username: $u, password: env.JQ_P}')"
+  curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- <<<"$body" | jq -er .token
 }
 
 # change ROLE USER DEFAULT_PASSWORD ENV_KEY
@@ -61,9 +61,9 @@ change() {
     new="$(gen_pw)"; set_env "$key" "$new"   # save first, so it is never lost
   fi
   jwt="$(login_token "$user" "$default_pw")"
-  body="$(jq -n --arg c "$default_pw" --arg n "$new" '{currentPassword:$c,newPassword:$n}')"
+  body="$(JQ_C="$default_pw" JQ_N="$new" jq -n '{currentPassword: env.JQ_C, newPassword: env.JQ_N}')"
   curl -fsS -o /dev/null -X POST "$TB_URL/api/auth/changePassword" \
-    -H "X-Authorization: Bearer $jwt" -H 'Content-Type: application/json' -d "$body"
+    -H "X-Authorization: Bearer $jwt" -H 'Content-Type: application/json' --data-binary @- <<<"$body"
   if [[ "$(login_code "$user" "$new")" == "200" && "$(login_code "$user" "$default_pw")" != "200" ]]; then
     echo "  $role ($user): password changed (stored in .env as $key, ${#new} chars, not shown)"
   else

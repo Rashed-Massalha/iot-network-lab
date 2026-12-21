@@ -14,7 +14,7 @@
 title "password guessing and account lockout"
 U=lockout-test@lab.local; PWV=TB_LOCKOUT_TEST_PASSWORD
 SHORT_PW="Ab3$(openssl rand -hex 2)"          # 7 characters, made up for this run, never stored
-try() { jq -n --arg u "$U" --arg p "$1" '{username: $u, password: $p}' \
+try() { JQ_P="$1" jq -n --arg u "$U" '{username: $u, password: env.JQ_P}' \
           | curl -s -w '\n%{http_code}' -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @-; }
 code_of() { tail -1 <<<"$1"; }
 msg_of() { head -1 <<<"$1" | jq -r '.message // empty' 2>/dev/null; }
@@ -22,9 +22,9 @@ guess() { local i r; for i in $(seq 1 "$1"); do r="$(try "wrong-guess-$i-$RANDOM
 right() { try "${!PWV}"; }
 # change_pw OLD_VAR_OR_VALUE NEW -> HTTP code (as the test user)
 change_pw() {
-  local jwt; jwt="$(jq -n --arg u "$U" --arg p "$1" '{username: $u, password: $p}' \
+  local jwt; jwt="$(JQ_P="$1" jq -n --arg u "$U" '{username: $u, password: env.JQ_P}' \
     | curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -r .token)" || return 1
-  jq -n --arg o "$1" --arg n "$2" '{currentPassword: $o, newPassword: $n}' \
+  JQ_C="$1" JQ_N="$2" jq -n '{currentPassword: env.JQ_C, newPassword: env.JQ_N}' \
     | curl -s -o /dev/null -w '%{http_code}' -X POST "$TB_URL/api/auth/changePassword" -H "X-Authorization: Bearer $jwt" \
         -H 'Content-Type: application/json' --data-binary @-
 }
