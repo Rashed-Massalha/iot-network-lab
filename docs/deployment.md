@@ -529,3 +529,40 @@ measures off).
 **Captures** from the demos are in `demos/captures/` (git-ignored). The "before" captures
 contain access tokens: never commit or share them; delete them when not needed
 (`rm demos/captures/*.pcap`).
+
+## 16. Application layer: ThingsBoard settings, port isolation (Phase 7)
+
+Nothing to install. Everything is made by scripts through the ThingsBoard REST API (tenant
+and system administrator logins from `.env`) and on the switches. After section 15:
+
+```bash
+scripts/tb_cleanup_demo.sh          # once: removes the unused demo data (back up first, guide 3.8)
+security/apply-state.sh             # turns the five Phase 7 measures on (state.conf: on)
+scripts/tb_test_user.sh             # only for demo 19 (lockout test account)
+```
+
+`tb-customers on` writes the three customer users' passwords into `.env` the first time
+(`TB_HOME_USER_PASSWORD`, `TB_FACTORY_USER_PASSWORD`, `TB_FARM_USER_PASSWORD`; never printed;
+placeholders in `.env.example`). `scripts/tb_test_user.sh` adds `TB_LOCKOUT_TEST_PASSWORD`.
+On a new machine with an existing `.env`, the same passwords are used.
+
+The sensors need the Phase 7 `sensors/sensor.sh` (paced backlog resend): redeploy once after
+pulling it (`containerlab deploy -t lab/iot.clab.yml --reconfigure`, attach, apply-state).
+
+```bash
+security/all.sh status application     # port-isolation, tb-customers, tb-rate-limits, tb-alarms, login-lockout
+security/tb-alarms.sh on               # after editing configs/thingsboard/alarm-rules.json
+security/login-lockout.sh unlock home-user@lab.local
+security/revoke.sh home-lights [restore|status]
+security/quarantine.sh home-lights on|off|status;  security/quarantine.sh list
+demos/run_all.sh --quiet 13 15 16 17 18 19 20
+```
+
+**Start order** (unchanged): ThingsBoard → deploy → `lab/attach-thingsboard.sh` →
+`security/apply-state.sh`. After a ThingsBoard restart: attach, then apply-state. The
+ThingsBoard settings survive restarts (they are in the database); port isolation is lost
+with a redeploy and comes back with apply-state. A quarantine ends with a redeploy; a revoke
+does not (`secrets/revoked.list`).
+
+**Tests with another wanted state:** `tests/phase5.sh` keeps the Phase 6 and 7 measures off,
+`tests/phase6.sh` the Phase 7 measures (`IOT_STATE_CONF`, `state_with_off` in `security/lib.sh`).

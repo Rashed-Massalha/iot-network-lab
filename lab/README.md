@@ -7,7 +7,9 @@ sensors send telemetry to ThingsBoard (`sensors/sensor.sh`). Phase 5: `rogue-hom
 attacker on sw-home's spare port eth8, and the security toggles in `security/`. Phase 6: the
 sensors bind `sensors/mode/` (transport mode) and their own `pki/sensors/<device>/`
 (certificate and key, read-only); the routers (image 1.1) carry WireGuard tools for the
-tunnels to r-cloud (`security/wireguard.sh`).
+tunnels to r-cloud (`security/wireguard.sh`). Phase 7: the switches' sensor ports are
+isolated from each other while `security/port-isolation.sh` is on (set at runtime, so a
+redeploy needs `security/apply-state.sh`); the sensors resend their backlog paced.
 
 Phases 1–4 tests expect the open network: run them through `tests/run_all.sh`, or switch the
 measures off first (`security/all.sh off`, afterwards `security/apply-state.sh`).
@@ -67,7 +69,8 @@ tests/phase3.sh                                     # Phase 3 tests (~2 min)
 tests/phase4.sh                                     # Phase 4 tests (~13 min; FAILOVER=0 for ~1 min)
 tests/phase5.sh                                     # Phase 5 tests (~25 min; ONLY="toggles matrix" runs single tests)
 tests/phase6.sh                                     # Phase 6 tests (~30 min; ONLY="pki x509 wireguard" runs single tests)
-tests/run_all.sh                                    # everything: phases 0-4 with security off, phase 5 with Phase 6 off, then phase 6
+tests/phase7.sh                                     # Phase 7 tests (~60 min; ONLY="idempotent matrix" runs single tests)
+tests/run_all.sh                                    # everything: phases 0-4 with security off, 5 with Phases 6-7 off, 6 with Phase 7 off, then 7
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):

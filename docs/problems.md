@@ -4,6 +4,79 @@ Newest first. Each entry: symptoms, cause, fix, verification.
 
 ---
 
+## [2026-12-21] First full Phase 7 test run: 7 failures, all in test code (FIXED)
+
+**Symptoms:** `tests/run_all.sh`: Phase 4 38/39 (dashboard check crashed: `KeyError: 'entityNameFilter'`); Phase 7 74/80: demos 13, 15, 16, 17 (`./lib7.sh: No such file or directory`), demo 03 ("BEFORE: yes no yes"), demo 05 (no Home reading in a 12 s window).
+**Causes and fixes:**
+- `tests/check_dashboards.py` only knew name filters; the new overview alarm table selects devices by type. It now resolves device-type filters too.
+- `demos/run_all.sh` starts the demos from `demos/` as `./NN-….sh`; `lib.sh` changes to the project folder first, so `$(dirname "$0")/lib7.sh` pointed to the wrong place. The demos now load `$PROJECT_DIR/demos/lib7.sh`. The earlier standalone runs (`bash demos/NN-….sh`) had hidden this.
+- Demo 03 expects the stranger on the spare port to reach the power meter before dead-vlan is on; port isolation (Phase 7) now blocks that. The demo switches port isolation off for its "before" step.
+- Demo 05: passed in all 3 runs since; not reproduced.
+- Demo 10 (in the rerun): the flood took 13 s on the busy server, so 154 log lines were within the 10 lines/s + 20 burst limit but above the fixed bound of 150. The bound now follows the measured flood time.
+- Demo 13 (found in the rerun): after the quarantine the light's own kernel can still list a dead connection as ESTABLISHED (the routers drop its packets silently). The check now looks at ThingsBoard's connections from the light's address.
+**Verification:** `ONLY=provisioning tests/phase4.sh`, `ONLY="demos7 demos_old" tests/phase7.sh`; demo 13 twice through `demos/run_all.sh`.
+
+## [2026-12-21] Demo 17: the flood and the real light kept logging each other out (FIXED in the demo)
+
+**Symptoms:** First run of demo 17 with no ThingsBoard limit: only 1120 of 2000 flood messages stored; the flood's `mosquitto_pub` never finished; the light's log showed "MQTT connection up" with a new port every 5 s; many TIME_WAIT connections in the light's network namespace.
+**Cause:** ThingsBoard allows one MQTT session per device (`actors.max_concurrent_sessions_per_device` = 1 in `thingsboard.yml`, default). The flood logged in with the light's own certificate while the real light was connected: each new login closed the other session, both reconnected, and so on.
+**Fix:** The demo freezes the light's own `mosquitto_pub` (SIGSTOP) during the flood, so the flood is the light's only session, as it would be if the attacker's program had replaced the light's software; it thaws it afterwards (the light reconnects and resends). Documented as a finding: a stolen credential cannot be used next to the real device without kicking it off.
+**Verification:** demo 17: 2000 of 2000 stored with no limit; with the limit 21 stored and the session closed; the light delivers again 6 s after the thaw.
+
+## [2026-12-21] Demo 17 hung after the flood (FIXED)
+
+**Symptoms:** The demo did not end; `timeout 60 docker run …` was still running minutes later.
+**Cause:** `timeout` sends SIGTERM to the `docker run` client, which passes it to the container, where `sh` runs as process 1 and ignores SIGTERM; nothing sent SIGKILL.
+**Fix:** `docker run --init` (a small init as process 1 that forwards signals), `timeout -k 5`, a fixed container name and `docker rm -f` in the demo's cleanup.
+**Verification:** demo 17 finishes in about 50 s.
+
+## [2026-12-21] Lockout came one wrong password later than expected (FIXED in demo and docs)
+
+**Symptoms:** Demo 19: after 5 wrong passwords, with "Maximum number of failed login attempts" = 5, the right password still logged in.
+**Cause:** ThingsBoard locks when the number of failed attempts goes *above* the setting, so 5 wrong passwords are allowed and the 6th locks (measured with the test account: 5 wrong → right works, 6 wrong → "User account is not active").
+**Fix:** The setting stays 5 (as the UI label reads); demo 19, `security/login-lockout.sh` and the ThingsBoard guide say "the 6th wrong password locks".
+**Verification:** demo 19: 6 wrong → the right password is refused (HTTP 401 "User account is not active"); after `login-lockout.sh unlock` → 200.
+
+## [2026-12-21] `provision_tb.sh` would have removed the dashboards' customer assignment (FIXED)
+
+**Symptoms:** Found while reading the code: when a dashboard JSON changes, `provision_tb.sh` saves the dashboard from the file plus id and version only.
+**Cause:** The saved body has no `assignedCustomers`, so the update would unassign the site dashboard from its customer, silently undoing `security/tb-customers.sh`.
+**Fix:** The update copies `assignedCustomers` from the current dashboard.
+**Verification:** with tb-customers on, the Home dashboard's description was changed by hand, `provision_tb.sh` updated it, and it was still assigned to `Home`.
+
+## [2026-12-21] Rate-limit and lockout scripts could not log in as system administrator (FIXED)
+
+**Symptoms:** `security/all.sh status`: `TB_SYSADMIN_USERNAME: unbound variable`, then "cannot log in as system administrator".
+**Cause:** `.env` has only `TB_SYSADMIN_PASSWORD`; the user name was never stored (Phase 0 used the default address).
+**Fix:** `tb_sys_login` uses `${TB_SYSADMIN_USERNAME:-sysadmin@thingsboard.org}`.
+**Verification:** `security/tb-rate-limits.sh status` and `security/login-lockout.sh status` answer.
+
+## [2026-12-21] ThingsBoard passwords were visible in the process list (FIXED)
+
+**Symptoms:** Found while reviewing for Phase 7: `tb_login` (and `change_tb_passwords.sh`, `tests/phase0.sh`, the new demos) built the login JSON with `jq --arg p "$PASSWORD"` and sent it with `curl -d "$body"`. For the moment those commands run, the password is in their command line, which every user of the VM can read (`ps`).
+**Cause:** Command-line arguments are public on Linux; environment variables and stdin are not.
+**Fix:** The password goes to `jq` through an environment variable (`JQ_P="$pw" jq … env.JQ_P`) and the JSON to `curl` on stdin (`--data-binary @-`). The VM has one user, so nothing was exposed in practice.
+**Verification:** `grep -rn -- '--arg p ' scripts security demos tests` finds only profile ids; Phase 0 and Phase 7 tests log in as before.
+
+## [2026-12-21] A revoke would have been undone by the next `apply-state.sh` (FIXED before it happened)
+
+**Symptoms:** Found in the design: `security/apply-state.sh` runs `x509.sh on` after every redeploy, which gives every sensor its certificate again, including a revoked one.
+**Fix:** `security/revoke.sh` lists the device in the git-ignored `secrets/revoked.list`; `x509.sh` skips listed devices until `revoke.sh <device> restore`.
+**Verification:** demo 13 (revoke, then restore).
+
+## [2026-12-21] A customer user can read its own devices' credentials (OPEN, ThingsBoard behaviour)
+
+**Symptoms:** Demo 15: `home-user@lab.local` gets HTTP 200 for `GET /api/device/{id}/credentials` of a Home device (changing them is denied, 403).
+**Cause:** ThingsBoard CE gives customer users read access to the credentials of their devices; there is no switch for it.
+**Impact:** With x509 on (the project default) the credentials are the devices' public certificates: nothing secret. With x509 off they would be the access tokens, so a site user could log in as one of their own devices.
+**Workaround:** keep x509 on; ThingsBoard PE has finer roles.
+
+## [2026-12-21] "Energy counter going backwards" is not an alarm rule (OPEN, change from the plan)
+
+**Symptoms:** The plan asked for an "Invalid data" alarm when the energy counter decreases.
+**Cause:** A ThingsBoard alarm rule (simple condition) compares a value with fixed numbers, not with the previous reading. That needs a script: a calculated field of type *script* (TBEL code with the previous value as an argument) feeding a rule, or a script node in the rule chain. Left out to keep all 41 rules plain, readable conditions; a possible later addition.
+**What is done:** "Invalid data" catches a negative energy value and the other impossible values (humidity above 100, negative flow, and so on).
+
 ## [2026-12-21] ThingsBoard did not start with the TLS volume mounted at `/config/mqtt-tls` (FIXED)
 
 **Symptoms:** After `docker compose up -d` the container kept restarting; the log said `Could not open URL [file:/config/logback.xml]`.

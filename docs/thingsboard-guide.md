@@ -26,7 +26,13 @@ ThingsBoard has three levels of user. Each level only sees what belongs to it.
 |---|---|---|
 | `sysadmin@thingsboard.org` | **System administrator.** Manages the whole platform: tenants, tenant profiles (limits), mail server, system-wide security settings. Sees no devices. | Changing platform-wide settings (password policy, rate limits in tenant profiles, queues). Rarely needed. |
 | `tenant@thingsboard.org` | **Tenant administrator.** Owns everything in one "organisation": devices, profiles, dashboards, rule chains, customers. | **Almost all project work.** The scripts log in as this account. |
-| `customer@thingsboard.org` | **Customer user.** Belongs to a customer of the tenant; sees only the devices and dashboards assigned to that customer. | Checking what a site user would see (Phase 7: one customer per site). |
+| `customer@thingsboard.org` | **Customer user** of the demo customer "Customer A" (kept for the Phase 0 test). Sees nothing of the lab. | Nothing; `tests/phase0.sh` and demo 18 check its login. |
+| `home-user@lab.local`, `factory-user@lab.local`, `farm-user@lab.local` | **Customer users** of the customers `Home`, `Factory`, `Farm` (Phase 7, `security/tb-customers.sh`). Each sees only its own site: 6 devices, the site asset, the site dashboard and their alarms. | Showing what a site's own staff would see; demo 15. Section 7.1. |
+| `lockout-test@lab.local` | Customer user of the customer `Test accounts`, owns nothing (`scripts/tb_test_user.sh`). | Only demo 19 (login lockout), so a real account is never locked. |
+
+**Tenant vs. customer:** the *tenant* is the owner of the whole installation (here: the
+project). A *customer* is a group inside the tenant, for example one site; the tenant
+assigns devices, assets and dashboards to it, and the customer's users see only those.
 
 ### Where the passwords are
 
@@ -42,9 +48,12 @@ ssh <VM_USER>@<VM_IP> "grep '^TB_.*_PASSWORD=' ~/iot-network-lab/.env"
 | `TB_SYSADMIN_PASSWORD` | sysadmin@thingsboard.org |
 | `TB_TENANT_PASSWORD` | tenant@thingsboard.org |
 | `TB_CUSTOMER_PASSWORD` | customer@thingsboard.org |
+| `TB_HOME_USER_PASSWORD`, `TB_FACTORY_USER_PASSWORD`, `TB_FARM_USER_PASSWORD` | home-user@, factory-user@, farm-user@lab.local (24 random letters and digits, made by `security/tb-customers.sh on` the first time) |
+| `TB_LOCKOUT_TEST_PASSWORD` | lockout-test@lab.local (made by `scripts/tb_test_user.sh`) |
 
 If you change a password in the UI, put the new one in `.env` too, or the scripts and
-tests can no longer log in.
+tests can no longer log in. Since Phase 7 a new password needs at least 12 characters, and
+after 5 wrong passwords in a row the 6th locks the account (section 7.4).
 
 ---
 
@@ -120,7 +129,8 @@ From the command line, `scripts/create_test_device.sh` does the same for `test-s
 ### 3.4 Assign a device to a customer
 **Entities → Devices** → tick the device(s) → **Assign to customer** (person-with-arrow
 icon) → choose the customer → **Assign**. The customer's users now see that device.
-Unassign the same way (**Unassign from customer**).
+Unassign the same way (**Unassign from customer**). For the 18 lab devices,
+`security/tb-customers.sh` does this (section 7.1); a change by hand is undone by its next `on`.
 
 ### 3.5 Create a customer user
 **Customers** → on the customer's row click **Manage customer users** (people icon) →
@@ -128,18 +138,25 @@ Unassign the same way (**Unassign from customer**).
 the link and open it to set a password; no mail server is configured here) → **Add**.
 
 ### 3.6 Set an alarm rule in a device profile
-1. **Profiles → Device profiles** → click the profile (for example `default`) →
-   click the pencil (edit).
-2. Tab **Alarm rules** → **Add alarm rule**. Enter an **Alarm type** (for example `High temperature`).
-3. Under **Create alarm rules** → **Add create condition** → pick a severity
-   (for example *Critical*) → edit the condition: key type **Time series**, key `temperature`,
-   operation **greater than**, value `40`.
-4. Optionally **Add clear condition** (for example `temperature` less than `35`).
-5. Save (check mark). Test by sending a reading above 40; it appears under **Alarms → Alarm list**.
 
-In 4.3 these profile rules are listed under **Alarms → Alarm rules → Old**. The **Actual**
-tab holds the new rule type (built on Calculated fields). Phase 7 decides which one the
-project uses and updates this section.
+ThingsBoard 4.3 has two kinds of alarm rules. **The project uses the new kind** (Phase 7):
+alarm rules stored as *calculated fields* of type alarm on the device profile. They are
+listed under **Alarms → Alarm rules → Actual** and in each device profile's tab **Alarm
+rules**. The old kind (profile alarm rules of earlier versions, tab **Old**) is not used.
+Why: the old rules are evaluated by a "device profile" node in the rule chain, and 4.3's root
+rule chain has none; the new rules work without changing the rule chain, and they can react
+to the server attribute `active`, which is how "Device offline" works (section 7.2).
+
+By hand (for your own experiments, for example on the `default` profile):
+1. **Profiles → Device profiles** → click the profile → tab **Alarm rules** → **Add alarm rule**.
+2. Enter the alarm type (for example `High temperature`), the argument (time series key
+   `temperature`), then **Add trigger condition**: severity (for example *Major*) and the
+   condition `temperature > 40`.
+3. **Add clear condition** (for example `temperature <= 40`), then save.
+4. Test by sending a reading above 40; the alarm appears under **Alarms → Alarm list**.
+
+For the 16 lab profiles, change `configs/thingsboard/alarm-rules.json` instead and run
+`security/tb-alarms.sh on` (section 7.2).
 
 ### 3.7 Change a password
 - Your own: avatar (top right) → **Account** → **Security** → **Change Password**.
@@ -202,11 +219,19 @@ The project's scripts look things up **by name** and log in with the passwords i
 | Dashboards `IoT lab - Home`, `IoT lab - Factory`, `IoT lab - Farm`, `IoT lab - Overview` | the demo | **Edits in the UI are overwritten** whenever the JSON in `thingsboard/dashboards/` changes and `provision_tb.sh` runs. Change the files (section 6.6) or make a copy under another title for your own experiments. Don't rename them. |
 
 **Safe** at any time: creating your own dashboards, devices, assets and customers;
-viewing anything; acknowledging or clearing alarms; demo data (Customer A/B/C, the
-demo devices and dashboards) can be deleted if it gets in the way.
+viewing anything; acknowledging or clearing alarms. The unused demo data (Customers B and C,
+the demo devices, the Thermostats dashboard, profile and rule chain) was removed in Phase 7 by
+`scripts/tb_cleanup_demo.sh`; "Customer A" and `customer@thingsboard.org` stay for the Phase 0
+test.
 
-Later phases add their own objects (one customer per site, alarm rules); they are added to
-this table as they are created.
+Phase 7 objects (more in section 7.8, "What the scripts depend on"):
+
+| Object | Used by | If you rename / delete / change it |
+|---|---|---|
+| Customers `Home`, `Factory`, `Farm`, `Test accounts` and their users (`*-user@lab.local`, `lockout-test@lab.local`) | `security/tb-customers.sh`, `scripts/tb_test_user.sh`, demos 15 and 19, `tests/phase7.sh` | Don't rename them (the scripts look them up by name and would create a second customer). Deleted: the next `on` creates it again; the password in `.env` is reused. |
+| Alarm rules with the 41 project names on the 16 sensor profiles | `security/tb-alarms.sh`, demo 16, `tests/phase7.sh` | Edits in the UI stay until `alarm-rules.json` changes (the script compares a fingerprint it stored with the rule, not the rule itself). `security/tb-alarms.sh off` then `on` puts the repo's rules back. Deleted rules: `on` creates them again. |
+| Tenant profile `Default`, its two telemetry rate-limit fields | `security/tb-rate-limits.sh` | Changed in the UI: `status` reports "off"; `on` sets the project values again. |
+| Security settings (password policy, lockout) | `security/login-lockout.sh` | Same: `status` shows the difference, `on` restores. |
 
 ---
 
@@ -451,7 +476,8 @@ only while it is the device's credentials, so revoking means one of: (a) **Manag
 credentials** → type **Access token** with a new random token (the certificate is no longer
 accepted), (b) delete the device, or (c) by script `scripts/pki/pki.sh revoke <device>` and
 then (a) or (b). ThingsBoard compares the whole certificate, not its name: a different
-certificate with the same CN, even from the lab CA, is refused.
+certificate with the same CN, even from the lab CA, is refused. Since Phase 7,
+`security/revoke.sh <device>` does (a) and keeps it revoked across redeploys (section 7.5).
 
 **Rotate an access token** (when x509 is off and a token may be known to someone else):
 **Manage credentials** → **Access token**, enter a new token, **Save**; then write it into
@@ -475,7 +501,236 @@ assets, relations and dashboards. The devices get **new tokens**, written to
 `sensors/tokens/`, so redeploy the lab afterwards. Telemetry history is not in the repo;
 restore it from a database backup (3.8) if needed.
 
-## 7. What the project changed in ThingsBoard
+## 7. Application-layer security (Phase 7)
+
+Five settings and two actions, all made by scripts through the REST API (nothing has to
+be clicked). Each setting is an on/off script like the network measures:
+`security/<name>.sh on|off|status`, wanted state in `security/state.conf` (all **on**),
+`security/apply-state.sh` puts them back after a redeploy or ThingsBoard restart.
+
+| Setting | Script | Who sets it in ThingsBoard |
+|---|---|---|
+| customers per site | `security/tb-customers.sh` | tenant |
+| alarm rules (41) | `security/tb-alarms.sh` | tenant |
+| telemetry rate limits | `security/tb-rate-limits.sh` | system administrator (tenant profile) |
+| password policy and lockout | `security/login-lockout.sh` | system administrator (security settings) |
+| switch port isolation | `security/port-isolation.sh` | not ThingsBoard: the lab switches |
+
+### 7.1 Customers and their users
+
+**What it is:** each site is a customer (`Home`, `Factory`, `Farm`). The customer owns its
+6 devices, the site asset (`Home` …) and the site dashboard (`IoT lab - Home` …). The
+overview dashboard and `test-sensor-01` stay with the tenant only.
+
+**Log in as a site user:** open `http://<VM_IP>:8080` in a private browser window (so your
+tenant session stays logged in elsewhere), user `home-user@lab.local`, password from `.env`:
+
+```bash
+ssh <VM_USER>@<VM_IP> "grep '^TB_HOME_USER_PASSWORD=' ~/iot-network-lab/.env"
+```
+
+The site dashboard opens at once (it is the user's default dashboard). In the menu:
+
+| Menu (customer user) | What `home-user` sees |
+|---|---|
+| Dashboards | only `IoT lab - Home` |
+| Entities → Devices | the 6 Home devices: latest telemetry, attributes, alarms |
+| Entities → Assets | `Home` |
+| Alarms | the alarms of those 6 devices; may acknowledge and clear them |
+
+What it **cannot** do (checked by demo 15 and `tests/phase7.sh` through the REST API): open a
+Factory or Farm device or its telemetry (HTTP 403), open the overview dashboard (403), list the
+tenant's devices (403), change a device's credentials (403). It **can read** its own devices'
+credentials (Manage credentials, read only): with x509 on those are the devices' public
+certificates, which are not secret (with x509 off they would be the access tokens, see
+`docs/problems.md`).
+
+**Manage by hand:** **Customers** → row `Home` → **Manage customer users** (people icon):
+here you add users, show an activation link, or **Disable / Enable User Account**. **Manage
+devices / assets / dashboards** (same row) shows what is assigned.
+
+**Switch off:** `security/tb-customers.sh off` unassigns everything; customers and users
+stay, but see nothing. `on` assigns again (passwords unchanged).
+
+### 7.2 Alarms
+
+**Where to see them:**
+- **Alarms → Alarm list**: all alarms, newest first; filter by status (Active, Cleared,
+  Acknowledged) and severity.
+- Each site dashboard: table **"<Site>: active alarms"** at the bottom; the overview:
+  **"Active alarms (all sites)"**. Both allow **Acknowledge** and **Clear** (icons on the row).
+- **Entities → Devices** → a device → tab **Alarms**.
+
+**Acknowledge** = "someone has seen it" (the alarm stays until its cause is gone).
+**Clear** = "it is over". The project's alarms clear **themselves** when the value is normal
+again (or the device is back); clearing by hand is only needed for one you want to close
+early. Cleared alarms stay in the history.
+
+**The rules** (`configs/thingsboard/alarm-rules.json`, normal ranges in `sensors/ranges.conf`):
+
+| Alarm type | Device profile(s) | Raised when | Severity | Clears when |
+|---|---|---|---|---|
+| Device offline | all 16 | server attribute `active` becomes false: nothing received (no reading, no keepalive) for 30 s (`inactivityTimeout`) | Major | `active` is true again (first message) |
+| High temperature | temperature | `temperature` > 35 °C | Major | ≤ 35 |
+| Motor overheating | motor-temp | `motorTemp` > 90 °C | Critical | ≤ 90 |
+| High vibration | vibration | `vibration` > 7.1 mm/s | Major | ≤ 7.1 |
+| Pressure out of range | pressure | `pressure` < 3 or > 9 bar | Major | 3 … 9 |
+| Gas leak | gas-leak | `gas` > 50 ppm | Critical | ≤ 50 |
+| Smoke detected | smoke | `smoke` = 1 | Critical | `smoke` = 0 |
+| Tank level low | tank-level | `tankLevel` < 10 % | Warning | ≥ 10 |
+| Soil pH out of range | soil-ph | `ph` < 5.5 or > 7.5 | Minor | 5.5 … 7.5 |
+| High power | power-meter | `power` > 4000 W | Major | ≤ 4000 |
+| Invalid data | all 16 | a physically impossible value: humidity, moisture, tank level, brightness, obscuration outside 0–100; door, lights, smoke outside 0–1; negative power, energy, flow, water flow, wind speed, vibration, pressure, gas; temperature outside −50…100 °C; motor temperature outside −50…250 °C; pH outside 0–14 | Major | the next valid reading |
+
+**How fast:** a threshold or invalid-data alarm appears within seconds of the reading
+(demo 16 waits for it); "Device offline" 30–60 s after the device goes silent (demo 16: 43 s), cleared a few
+seconds after it is back (demo 16: 3 s).
+
+**Change a threshold:** edit the value in `configs/thingsboard/alarm-rules.json` (on the
+server, or in the repo and pull), then `security/tb-alarms.sh on`: it replaces only the
+changed rules ("changed: 1 alarm rules"). In the UI the rule is under **Profiles → Device
+profiles** → profile → **Alarm rules** (or **Alarms → Alarm rules → Actual**); a change made
+there works at once but is not in the repo (see section 4).
+
+**Not covered:** "the energy counter went backwards" was planned but is not a rule: a
+simple alarm condition compares a value with fixed numbers, not with the previous reading
+(`docs/problems.md`).
+
+### 7.3 Rate limits
+
+**Where:** log in as **sysadmin** → **Tenant profiles** → `Default` → edit (pencil) → section
+**Rate limits** → **Transport device telemetry messages** and **Transport tenant telemetry
+messages**.
+
+| Setting | Value (`tb-rate-limits.sh on`) | Meaning |
+|---|---|---|
+| Transport device telemetry messages | `20:1,600:60` | each device at most 20 messages per second **and** 600 per minute |
+| Transport tenant telemetry messages | `300:1,12000:60` | all devices together at most 300 per second and 12000 per minute |
+
+A sensor sends 1 message per 5 s (12 per minute), so the limits never bother it. After an
+outage it resends the readings it missed at most 5 per second, newest first, next to its live
+readings (`sensors/sensor.sh`): a full hour of backlog (720 readings) takes 144 s and stays
+below 20/s and 600/min; all 18 sensors resending at once send about 100 per second, below
+the tenant's 300.
+
+**What ThingsBoard does over the limit** (measured, demo 17): it **closes the device's MQTT
+session** at the first message over the limit. Nothing after that point is stored. In demo 17
+the light's flood of 100 messages per second got 21 messages stored instead of 2000. A real
+sensor that hit the limit would reconnect after 2–5 s (and send the readings again later).
+
+**One session per device:** ThingsBoard allows only one MQTT session per device
+(`max_concurrent_sessions_per_device` = 1, a server setting in `thingsboard.yml`, default
+kept). A second login with the same credentials closes the first. So someone with a stolen
+token or certificate cannot run in parallel with the real sensor: each login kicks the other
+off (seen in the first demo 17 run).
+
+### 7.4 Password policy and account lockout
+
+**Where:** **sysadmin** → **Settings → Security → General** (the page heading reads
+**Security settings**): **Password policy** → **Minimum password length** = 12 (ThingsBoard
+default 6), and **Maximum number of failed login attempts, before account is locked** = 5
+(default empty = unlimited).
+
+**How ThingsBoard counts:** 5 wrong passwords in a row are allowed, the **6th locks** the
+account (measured: it locks when the count goes *above* the setting). A right password before
+that resets the count. A locked account answers "User account is not active", even to the
+right password, until someone enables it again. The policy applies to new passwords only;
+existing passwords keep working.
+
+It applies to **every account, also sysadmin and tenant**. The scripts always use the right
+password, so they never lock anything; but anybody who can reach the login page can lock an
+account on purpose by guessing 6 times. That is the price of the lockout.
+
+**Unlock:**
+- a customer user: **tenant** → **Customers** → the customer → **Manage customer users** →
+  **Enable User Account** on the user's row; or on the server
+  `security/login-lockout.sh unlock home-user@lab.local`
+- the tenant administrator: **sysadmin** → **Tenants** → `Tenant` → **Manage tenant admins** →
+  **Enable User Account**
+- sysadmin (nobody is above it): directly in the database, on the server:
+  ```bash
+  docker exec thingsboard-postgres-1 psql -U postgres -d thingsboard -c \
+    "UPDATE user_credentials SET enabled = true, failed_login_attempts = 0 WHERE user_id = (SELECT id FROM tb_user WHERE email = 'sysadmin@thingsboard.org');"
+  ```
+  (tested on `lockout-test@lab.local`: works at once, no restart needed)
+
+### 7.5 Revoking a sensor (the hacked device)
+
+**In the UI:** **Entities → Devices** → the device → **Manage credentials** → type
+**Access token**, enter a long random token that you do not keep → **Save**. ThingsBoard
+**closes the device's open session at once** (measured in demo 13: within the same second)
+and refuses every new login with the old certificate or token.
+
+**By script** (does the same and remembers it):
+
+```bash
+security/revoke.sh home-lights            # credentials -> unknown random token; listed in secrets/revoked.list
+security/revoke.sh home-lights status
+security/revoke.sh home-lights restore    # back to its certificate (x509 on) or its token
+```
+
+While a device is in `secrets/revoked.list`, `security/x509.sh on` (and so `apply-state.sh`
+after a redeploy) leaves it alone, so a revoke is not undone by accident.
+
+**Quarantine** (network, not ThingsBoard): a revoked device can still send packets into
+the network (scan, flood). `security/quarantine.sh home-lights on` drops everything from
+and to its address on its site router and on r-cloud and deletes its open connections;
+`off` lifts it; `security/quarantine.sh list` shows what is quarantined. The drops appear
+in the drop log (`security/drop-log.sh r-home`). A redeploy ends a quarantine.
+
+Order in an incident (demo 13): revoke → quarantine → repair → `quarantine.sh … off` →
+`revoke.sh … restore`. The device reconnects by itself (demo 13: 6 s).
+
+### 7.6 Audit logs
+
+**Where:** tenant → **Security → Audit logs**. One line per action: time, entity, user,
+action type, status. Click a row for details (for failures: the reason).
+
+Useful action types: **Login** (status *Failure* = wrong password; the failure detail says
+so), **Lockout** (an account was locked), **Credentials updated** (a device's token or
+certificate changed: revoke, restore, x509 on/off), **Assigned to customer** / **Unassigned
+from customer**, **Alarm acknowledged / cleared**, **Added / Updated / Deleted**. Filter by
+action type at the top, otherwise the scripts' own logins (each script logs in) fill the
+list.
+
+The system administrator's changes (tenant profile `Default` = rate limits) are in the
+sysadmin's own audit log, not the tenant's; the sysadmin menu in section 2 has no audit page,
+the REST API shows them: `GET /api/audit/logs?pageSize=50&page=0` as sysadmin. Changes of the
+security settings (password policy, lockout) were not found in either log.
+
+### 7.7 Port isolation (switches, for completeness)
+
+Not a ThingsBoard setting, but part of Phase 7: on each lab switch the sensor ports are
+"isolated" on the Linux bridge, so a sensor can only talk to the router port (the trunk), not
+to the sensor next to it. ThingsBoard sees no difference. Check:
+`docker exec clab-iot-sw-home bridge -d link show | grep -E "eth[0-9]+|isolated"`.
+
+### 7.8 What the scripts depend on
+
+The Phase 7 scripts find things **by name**. Keep these, or the scripts recreate them or fail:
+
+- accounts `tenant@thingsboard.org` and `sysadmin@thingsboard.org` with the passwords in `.env`
+  (`TB_SYSADMIN_USERNAME` may name a different sysadmin; default `sysadmin@thingsboard.org`)
+- customers `Home`, `Factory`, `Farm`, `Test accounts`; users `home-user@lab.local`,
+  `factory-user@lab.local`, `farm-user@lab.local`, `lockout-test@lab.local`; their passwords
+  in `.env` (`TB_*_USER_PASSWORD`, `TB_LOCKOUT_TEST_PASSWORD`)
+- the 18 devices, the 16 device profiles, the assets `Home`, `Factory`, `Farm` and the four
+  dashboards (section 4)
+- the tenant profile named `Default` (rate limits)
+- the alarm rules carry a marker (`additionalInfo.iotLab`); rules without it are never touched,
+  so your own rules are safe
+- the device credentials: revoke and x509 compare them with `pki/sensors/<device>/` and
+  `sensors/tokens/`
+
+Rebuild everything Phase 7 adds (after a new database, after `provision_tb.sh`):
+
+```bash
+cd ~/iot-network-lab
+scripts/provision_tb.sh && security/apply-state.sh     # apply-state runs the Phase 7 scripts too
+scripts/tb_test_user.sh                                 # only for demo 19
+```
+
+## 8. What the project changed in ThingsBoard
 
 | Phase | Date | Change |
 |---|---|---|
@@ -487,3 +742,4 @@ restore it from a database backup (3.8) if needed.
 | 4 | 2026-12-20 | `scripts/provision_tb.sh`: 16 device profiles (one per sensor type, no alarm rules), 18 devices named like the sensor containers with server attributes `site`, `vlan`, `ip`, `mac`, `sensorType`, `inactivityTimeout` = 30000; asset profile `site`, assets `Home`, `Factory`, `Farm` with `Contains` relations to their devices; access tokens copied to `sensors/tokens/` (git-ignored). Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` imported from `thingsboard/dashboards/`. The 18 sensors send telemetry every 5 s, with their own timestamps. `tests/phase4.sh` restarts ThingsBoard once (F4) and injects one value (`temperature` 25.55) into `home-temperature`. No customers, no rule-chain or platform-setting changes. |
 | 5 | 2026-12-20 | No ThingsBoard changes. The lab network in front of it changed: from the lab only MQTT (1883/8883) and ping reach 10.100.0.10, with rate limits (section 5.1). Host and Tailscale access to 8080 unchanged. The Phase 5 tests publish one 6000-byte test value (`blob`) to `test-sensor-01`, and the demos stop live data for about 15 s (backfilled by the sensors). |
 | 6 | 2026-12-21 | MQTT over TLS listener on 8883 enabled through `MQTT_SSL_*` variables in the compose file; certificate and key from the Docker volume `tb-mqtt-tls` (section 5.2). Container recreated (devices, tokens, data unchanged). With x509 on, the credentials of the 18 sensor devices are their X.509 certificates; `security/x509.sh off` restores the same access tokens. `home-front-door` got a new access token (demo 11 rotates the "stolen" one) and a fake `open = 1` reading at a timestamp ending in .777 (demo 11); client attribute `demo14` on `home-front-door` (demo 14); `tests/phase6.sh` writes and deletes the client attribute `mtu_test` on `home-temperature`. No rule-chain or platform-setting changes. |
+| 7 | 2026-12-21 | Demo data removed by `scripts/tb_cleanup_demo.sh` (9 demo devices, the Thermostats dashboard, device profile and rule chain, Customers B and C, user customerA@; database backup first). Customers `Home`, `Factory`, `Farm` with users `*-user@lab.local` (passwords in `.env`); each site's 6 devices, asset and dashboard assigned to its customer; customer `Test accounts` with `lockout-test@lab.local`. 41 alarm rules (calculated fields of type alarm) on the 16 sensor profiles; alarm tables on all four dashboards. Tenant profile `Default`: device telemetry limit `20:1,600:60`, tenant `300:1,12000:60`. Security settings: minimum password length 12, lockout above 5 failed logins. `provision_tb.sh` keeps dashboard customer assignments. Demos: home-lights' credentials revoked and restored (13), flood key `flood` written and deleted (17), gas 80 on `factory-gas-leak` and humidity 150 on `home-humidity` injected (16), the test user locked and unlocked (19). No rule-chain or `thingsboard.yml` changes. |

@@ -313,10 +313,72 @@ OSPF route (a rogue /32, demo 05). The rules are checked before the normal table
 ### Known limits after Phase 6
 
 - Same-VLAN traffic, ARP spoofing and pings to router addresses: unchanged (Phase 5).
+  Same-VLAN traffic and ARP spoofing between sensors are closed in Phase 7 (port-isolation).
 - Revocation means removing the certificate from the device in ThingsBoard (or switching the
   device back to a token); ThingsBoard has no revocation list for single X.509 certificates.
+  Phase 7: `security/revoke.sh`.
 - Certificates expire 2028-12-19; renewal is manual (`scripts/pki/pki.sh renew`, then
   `security/x509.sh refresh`).
+
+## Application layer (built in Phase 7)
+
+Five more toggles (`security/all.sh status application`) and two actions. Four are ThingsBoard
+settings made through the REST API; one is on the switches.
+
+| Measure | Where | "On" means |
+|---|---|---|
+| port-isolation | sw-home, sw-factory, sw-farm | every access port is `isolated` on the Linux bridge: isolated ports cannot talk to each other, only to the trunk (router). Same-VLAN sensor-to-sensor traffic and ARP spoofing between sensors stop |
+| tb-customers | ThingsBoard (tenant) | customers `Home`, `Factory`, `Farm`; each owns its site's 6 devices, asset and dashboard; one user per site (`<site>-user@lab.local`, password in `.env`). Overview and `test-sensor-01` stay tenant-only |
+| tb-rate-limits | ThingsBoard (tenant profile `Default`) | per device 20 telemetry messages/s and 600/min; tenant 300/s and 12000/min |
+| tb-alarms | ThingsBoard (16 device profiles) | 41 alarm rules: "Device offline" (16), 9 thresholds, "Invalid data" (16) |
+| login-lockout | ThingsBoard (security settings) | new passwords ≥ 12 characters; an account locks above 5 failed logins in a row (the 6th) |
+
+Actions (not in `state.conf`, used in an incident):
+- `security/revoke.sh <device> [restore]`: the device's credentials become an unknown random
+  token. ThingsBoard closes the device's open session at once (measured: same second) and
+  refuses new logins. Revoked devices are listed in `secrets/revoked.list`, so `x509.sh on` and
+  `apply-state.sh` do not give them their certificate back.
+- `security/quarantine.sh <device> on|off`: the device's address is dropped (both directions,
+  also to the router itself) on its site router and r-cloud, table `iot_quarantine`, priority
+  before the other filters; its conntrack entries are deleted; drops are logged.
+
+**Alarm rules:** ThingsBoard 4.3 alarm rules (calculated fields of type alarm on the device
+profile), not the old profile alarm rules and not rule-chain nodes. They need no rule-chain
+change (4.3's root chain has no device-profile node) and can use the server attribute
+`active`, which ThingsBoard sets to false after `inactivityTimeout` (30 s) without data or
+keepalive: that is the "Device offline" rule. Thresholds (from the plan, far outside
+`sensors/ranges.conf`): temperature > 35, motorTemp > 90, vibration > 7.1, pressure < 3 or > 9,
+gas > 50, smoke = 1, tankLevel < 10, ph < 5.5 or > 7.5, power > 4000. "Invalid data" = values
+that are physically impossible (humidity > 100, negative flow, …). Every alarm clears itself.
+Rules are built from `configs/thingsboard/alarm-rules.json` by `scripts/tb_alarm_rules.py`;
+each carries a fingerprint (`additionalInfo.iotLab`), so the script replaces only changed rules
+and never touches others.
+
+**Rate limits and the backlog:** a sensor sends 12 messages per minute. After an outage
+`sensors/sensor.sh` resends its backlog newest first at most 5 per second next to the live
+readings (before Phase 7: all at once). A full backlog (1 hour = 720 readings) then takes
+144 s: at most 6/s and 300 + 12 per minute per device, 18 × 6 = 108/s for the tenant, all below
+the limits. Newest first, so the dashboards show the latest values first. Alternative
+considered: higher limits that let a 720-reading burst through (≥ 720/min per device), which
+would also let an attacker send 720 fake readings per minute; pacing keeps the limits tight.
+Over the limit ThingsBoard **closes the device's session** (demo 17).
+
+**One session per device:** ThingsBoard keeps one MQTT session per device (default
+`max_concurrent_sessions_per_device` = 1): a second login with the same credentials closes the
+first. Not changed; it means a stolen credential cannot be used next to the real device
+unnoticed (they keep kicking each other off).
+
+### Known limits after Phase 7
+
+- A customer user can read (not change) its own devices' credentials: certificates with x509
+  on, tokens with x509 off (`docs/problems.md`).
+- "Energy counter going backwards" is not detected (needs a script, `docs/problems.md`);
+  negative energy is.
+- The lockout can be used to lock an account on purpose (6 wrong guesses); unlock is manual
+  (ThingsBoard guide, 7.4).
+- Sensors can still ping the routers' own addresses (Phase 5 limit).
+- After a redeploy the measures are off until `security/apply-state.sh` runs; a quarantine
+  ends with a redeploy (it is an incident response, not a setting).
 
 ## Sensor telemetry (built in Phase 4)
 

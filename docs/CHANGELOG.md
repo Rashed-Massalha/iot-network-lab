@@ -2,6 +2,34 @@
 
 Newest entry first.
 
+## [2026-12-21 06:00] Phase 7: ThingsBoard application layer
+
+**Summary:** Five more on/off measures, group `application`: port-isolation (switch access ports isolated on the Linux bridge), tb-customers (customers Home/Factory/Farm own their site's devices, asset and dashboard; one user each, passwords in `.env`), tb-rate-limits (per device 20 msg/s and 600/min, tenant 300/s and 12000/min; over the limit ThingsBoard closes the session), tb-alarms (41 alarm rules: Device offline, 9 thresholds, Invalid data; alarm tables on the dashboards), login-lockout (minimum password length 12, lock above 5 failed logins). Actions `security/revoke.sh` (ThingsBoard ends the live session at once) and `security/quarantine.sh`. Sensors resend their backlog paced (≤ 5/s, newest first). Unused demo data removed. Passwords no longer on any command line. Demos 13, 15–20. Default: all on. Details: `docs/phases/phase-07-security-application.md`.
+
+**Files added / modified / deleted:**
+- Added `scripts/tb_cleanup_demo.sh`, `scripts/tb_alarm_rules.py`, `scripts/tb_test_user.sh`, `configs/thingsboard/alarm-rules.json`, `security/port-isolation.sh`, `security/tb-customers.sh`, `security/tb-rate-limits.sh`, `security/tb-alarms.sh`, `security/login-lockout.sh`, `security/revoke.sh`, `security/quarantine.sh`, `thingsboard/dashboards/widget-defaults/alarms_table.json`, `demos/lib7.sh`, `demos/13-revoke.sh`, `demos/15-customers.sh` … `demos/20-port-isolation.sh`, `tests/phase7.sh`, `docs/phases/phase-07-security-application.md`.
+- Modified `security/lib.sh`, `security/all.sh`, `security/state.conf`, `security/x509.sh`, `scripts/lib.sh`, `scripts/provision_tb.sh`, `scripts/change_tb_passwords.sh`, `sensors/sensor.sh`, `thingsboard/dashboards/build_dashboards.py` and the four dashboard JSON files, `.env.example`, `.gitignore`, `tests/phase0.sh`, `tests/phase5.sh`, `tests/phase6.sh`, `tests/run_all.sh`, `lab/README.md`, `docs/design.md`, `docs/deployment.md` (section 16), `docs/thingsboard-guide.md` (sections 1, 3.6, 4, 6.7, 7, 8), `docs/problems.md`, `docs/phases/README.md`.
+
+**Commands run on the server:**
+```bash
+tests/run_all.sh                     # baseline before Phase 7: all PASS
+scripts/tb_cleanup_demo.sh           # after a database backup (backups/, git-ignored)
+security/apply-state.sh              # the five measures on
+scripts/provision_tb.sh              # dashboards with alarm tables
+containerlab deploy -t lab/iot.clab.yml --reconfigure && lab/attach-thingsboard.sh && security/apply-state.sh
+demos/run_all.sh --quiet 13 15 16 17 18 19 20
+tests/run_all.sh
+```
+
+**How to verify:**
+```bash
+security/all.sh status application   # 5 x on
+demos/run_all.sh --quiet 13 15 16 17 18 19 20
+ONLY="idempotent matrix" tests/phase7.sh
+```
+
+**Notes / open issues:** A customer user can read (not change) its own devices' credentials (certificates with x509 on). "Energy counter going backwards" is not a rule. The lockout also applies to sysadmin and tenant; unlock steps in the ThingsBoard guide 7.4. ThingsBoard allows one session per device: a second login with the same credentials closes the first.
+
 ## [2026-12-21 02:10] Phase 6: encryption (MQTT over TLS, X.509 per sensor, WireGuard)
 
 **Summary:** Three more on/off measures: mqtt-tls (sensors use MQTT over TLS on 8883 and verify ThingsBoard's certificate; r-cloud drops plain 1883 from the sites), x509 (each sensor logs in with its own client certificate; switching back restores the same tokens), wireguard (tunnels from the site routers to r-cloud between loopbacks; only site VLANs ↔ 10.100.0.0/24 inside, by policy routing). A lab PKI (EC P-256) and ThingsBoard's TLS listener (key in a volume owned by uid 799). Demos 11, 12, 14. Default: all on. Details: `docs/phases/phase-06-security-encryption.md`.
