@@ -29,7 +29,7 @@ turn_off() {
     for i in $(ifs "$1"); do printf "interface %s\nno ip ospf authentication key-chain %s\nno ip ospf authentication\nexit\n" "$i" "$CHAIN"; done
     echo "no key chain $CHAIN"
   } | docker exec -i "$(c "$1")" vtysh >/dev/null 2>&1
-  ! on_node "$1" vtysh -c "show running-config" | grep -q "ip ospf authentication"; }
+  ! on_node "$1" vtysh -c "show running-config" | grep -c "ip ospf authentication" >/dev/null; }
 if [[ $1 == on ]]; then
   load_env
   [[ "${OSPF_AUTH_KEY:-}" =~ ^[A-Za-z0-9]{16,64}$ ]] || { echo "ERROR: OSPF_AUTH_KEY is missing in .env (16-64 letters/digits; make one with: openssl rand -hex 16)" >&2; exit 1; }

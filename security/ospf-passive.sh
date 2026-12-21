@@ -11,7 +11,7 @@ apply() {  # ROUTER [no]
   local i; { echo "configure terminal"; for i in $(vlan_ifs "$1"); do printf "interface %s\n%s ip ospf passive\nexit\n" "$i" "${2:-}"; done; } \
     | docker exec -i "$(c "$1")" vtysh >/dev/null; }
 is_on() { local i; for i in $(vlan_ifs "$1"); do
-            on_node "$1" vtysh -c "show ip ospf interface $i" | grep -q "No Hellos (Passive interface)" || return 1; done; }
+            on_node "$1" vtysh -c "show ip ospf interface $i" | grep -c "No Hellos (Passive interface)" >/dev/null || return 1; done; }
 turn_on()  { apply "$1"    && is_on "$1"; }
 turn_off() { apply "$1" no && ! is_on "$1"; }
 run_toggle "$1" is_on turn_on turn_off $SITE_ROUTERS

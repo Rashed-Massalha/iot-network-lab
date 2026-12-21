@@ -70,7 +70,7 @@ is_on() {
                 && ip rule show pref $PREF | grep -q 'lookup $RT' && ip route show table $RT | grep -q wg0" 2>/dev/null \
     && [[ -z "$(on_node "$r" wg show wg0 endpoints | awk '$2 !~ /^10\.255\.0\.[0-9]+:51820$/')" ]] \
     && nft_is_on "$r" \
-    && on_node "$r" vtysh -c 'show running-config' | grep -q 'ip protocol ospf route-map WG-SRC'
+    && on_node "$r" vtysh -c 'show running-config' | grep -c 'ip protocol ospf route-map WG-SRC' >/dev/null
 }
 turn_on() {
   # Order matters: the loopback source address (zebra) and the firewall come BEFORE the tunnel.
@@ -101,7 +101,7 @@ turn_off() {
 # For "off", any trace of the tunnel counts as on, so that "off" always cleans up completely.
 has_any() {
   sh_node "$1" "ip link show wg0 >/dev/null 2>&1 || ip rule show pref $PREF | grep -q . || ip route show table $RT 2>/dev/null | grep -q ." 2>/dev/null \
-    || nft_is_on "$1" || on_node "$1" vtysh -c 'show running-config' | grep -q 'WG-SRC'
+    || nft_is_on "$1" || on_node "$1" vtysh -c 'show running-config' | grep -c 'WG-SRC' >/dev/null
 }
 [[ $1 == on ]] && keys
 if [[ $1 == off ]]; then run_toggle off has_any turn_on turn_off $FW_ROUTERS

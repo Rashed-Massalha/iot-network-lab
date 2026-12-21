@@ -10,7 +10,10 @@ set -uo pipefail
 cd "$PROJECT_DIR"
 
 RULES=configs/security
-STATE_CONF=security/state.conf
+# Wanted state. IOT_STATE_CONF may point to another file (tests/phase5.sh: Phase 6 lines off).
+# Never use "cmd | grep -q" on docker exec output here: with pipefail, grep -q quitting early
+# can make the pipeline fail (SIGPIPE) -> use "grep -c ... >/dev/null" (Phase 6 finding).
+STATE_CONF="${IOT_STATE_CONF:-security/state.conf}"
 SITE_ROUTERS="r-home r-factory r-farm"
 FW_ROUTERS="$SITE_ROUTERS r-cloud"                    # stateful firewalls only here
 ALL_ROUTERS="$SITE_ROUTERS r-isp1 r-isp2 r-cloud"

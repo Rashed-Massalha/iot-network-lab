@@ -40,6 +40,13 @@ for d in "${DEVS[@]}"; do case $d in home-*) HOME_DEVS+=("$d");; factory-*) FACT
 F_TABLE=()   # rows for the F1-F4 summary
 # MQTT port the sensors use: 1883, or 8883 while Phase 6 mqtt-tls is on (sensors/mode/transport)
 case "$(cat sensors/mode/transport 2>/dev/null)" in tls|x509) MP=8883;; *) MP=1883;; esac
+# F3 "live data back" limit. TCP waits longer and longer between retransmissions during an
+# outage (each wait = 2 x the previous, starting at the RTO). Plain MQTT: RTO 201 ms, measured
+# 8-10 s -> limit 15 s. With TLS and/or WireGuard the round trip varies more (RTO up to 234 ms),
+# so after 15 s down the next retry can come up to 2^6 x 0.234 = 15 s later, plus 2-3 s OSPF:
+# measured 12-16 s -> limit 20 s (Phase 6).
+F3_LIMIT=15
+if [[ $MP == 8883 ]] || docker exec "$(c r-home)" ip link show wg0 >/dev/null 2>&1; then F3_LIMIT=20; fi
 
 # reconnects DEVICE SINCE_MS -> "outer inner": new mosquitto_pub processes / new TCP connections
 reconnects() {
@@ -224,7 +231,7 @@ test_f3() {  # F3a (15 s) and F3b (90 s): Home is cut off completely
     local miss; miss="$(missing "$O_S" "$((O_R + 5000))" "${HOME_DEVS[@]}")"
     [[ "$miss" == 0 ]] && le "$hg" 8 && pass "$name: no Home reading lost: 0 missing, largest gap ${hg} s in the stored data; the outage was filled in afterwards" \
                || fail "$name: $miss Home readings missing, largest gap ${hg} s"
-    le "$first" 15 && pass "$name: live data of all 6 Home sensors back within ${first} s of the restore (limit 15 s)" \
+    le "$first" "$F3_LIMIT" && pass "$name: live data of all 6 Home sensors back within ${first} s of the restore (limit $F3_LIMIT s)" \
                    || fail "$name: live Home data back only after ${first} s: $(xargs <<<"$O_LANDED")"
     if [[ $secs == 15 ]]; then
       [[ "$O_RC_HOME" == "0 0" ]] && pass "$name: connections survived (0 reconnects)" || fail "$name: Home reconnects $O_RC_HOME"
@@ -270,8 +277,8 @@ test_f4() {
   local outer inner; read -r outer inner <<<"$(sum_reconnects "$s" "${DEVS[@]}")"
   echo "    during the restart: $outer new mosquitto_pub processes, $inner new TCP connections;"
   echo "    retry delays logged: $nd, min $(sort -n <<<"$delays" | head -1) s, max $(sort -n <<<"$delays" | tail -1) s, mean $(awk '{s+=$1} END {if (NR) printf "%.1f", s/NR}' <<<"$delays") s"
-  local ups; ups="$(for d in "${DEVS[@]}"; do docker logs --since "$(iso "$a")" "$(c "$d")" 2>&1 | grep 'MQTT connection up' | head -1 | cut -c12-19; done | sort)"
-  echo "    'MQTT connection up' after the attach (UTC, per sensor): $(uniq -c <<<"$ups" | awk '{printf "%s x%s  ", $2, $1}')"
+  local ups; ups="$(for d in "${DEVS[@]}"; do docker logs --since "$(iso "$s")" "$(c "$d")" 2>&1 | grep 'MQTT connection up' | head -1 | cut -c12-19; done | sort)"
+  echo "    'MQTT connection up' after the restart (UTC, per sensor; only possible once attached): $(uniq -c <<<"$ups" | awk '{printf "%s x%s  ", $2, $1}')"
   if [[ "$nd" -ge 18 ]] && awk 'NR==1 {mn=$1; mx=$1} {if ($1<mn) mn=$1; if ($1>mx) mx=$1} END {exit !(mn >= 2 && mx <= 5 && mx - mn >= 1)}' <<<"$delays"; then
     pass "F4: every reconnect went through the restart loop: $nd retry delays, random between 2 and 5 s"
   else

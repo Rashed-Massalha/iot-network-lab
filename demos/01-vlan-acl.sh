@@ -12,7 +12,9 @@ ping_from home-lights $DOOR && pass "BEFORE: home-lights pings home-front-door" 
 tcp_from home-lights $DOOR 2222 && pass "BEFORE: home-lights opens a TCP connection to home-front-door" || fail "BEFORE: TCP does not work"
 
 say "The light also sends packets with a stolen address from the door's VLAN. Nobody checks the source address."
-capture r-home eth1 "icmp and src host 10.1.20.99"
+UP=eth1   # r-home's uplink; with WireGuard on, site traffic to ThingsBoard leaves through the tunnel
+docker exec "$(c r-home)" ip link show wg0 >/dev/null 2>&1 && { UP=wg0; echo "(WireGuard is on: watching r-home's tunnel interface wg0)" | show; }
+capture r-home $UP "icmp and src host 10.1.20.99"
 attack home-lights nping --icmp --source-ip 10.1.20.99 -c 3 --rate 5 $TB_IP >/dev/null 2>&1
 n="$(cap_end | grep -c 'echo request')"; echo "spoofed packets leaving r-home: $n of 3" | show
 [[ $n == 3 ]] && pass "BEFORE: packets with a faked source address leave the site" || fail "BEFORE: $n of 3 spoofed packets seen"
@@ -24,7 +26,7 @@ docker run -d --name demo-open --network "container:$(c home-lights)" $ATTACKER 
 sleep 2; need vlan-acl=on
 ping_from home-lights $DOOR && fail "AFTER: ping still works" || pass "AFTER: ping to home-front-door is blocked"
 tcp_from home-lights $DOOR 2222 && fail "AFTER: TCP still works" || pass "AFTER: TCP to home-front-door is blocked"
-capture r-home eth1 "icmp and src host 10.1.20.99"
+capture r-home $UP "icmp and src host 10.1.20.99"
 attack home-lights nping --icmp --source-ip 10.1.20.99 -c 3 --rate 5 $TB_IP >/dev/null 2>&1
 n="$(cap_end | grep -c 'echo request')"; echo "spoofed packets leaving r-home: $n of 3" | show
 [[ $n == 0 ]] && pass "AFTER: packets with a faked source address are dropped at r-home" || fail "AFTER: $n spoofed packets still leave"
