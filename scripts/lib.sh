@@ -23,8 +23,9 @@ load_env() {
 tb_login() {
   local body
   body="$(jq -n --arg u "$TB_TENANT_USERNAME" --arg p "$TB_TENANT_PASSWORD" '{username:$u,password:$p}')"
+  # body on stdin, not on the command line (where any process on the server could read it)
   curl -fsS -X POST "$TB_URL/api/auth/login" \
-    -H 'Content-Type: application/json' -d "$body" | jq -er '.token'
+    -H 'Content-Type: application/json' --data-binary @- <<<"$body" | jq -er '.token'
 }
 
 # tb_get <jwt> <path>  -> JSON body (fails on HTTP errors)

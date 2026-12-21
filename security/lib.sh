@@ -22,7 +22,9 @@ SWITCHES="sw-home sw-factory sw-farm"
 # mqtt-tls before x509 (x509 needs TLS; mqtt-tls off switches x509 off first by itself).
 NET_MEASURES="drop-logging vlan-acl site-isolation dead-vlan mac-allowlist ospf-passive ospf-auth cloud-firewall rate-limit"
 ENC_MEASURES="mqtt-tls x509 wireguard"                 # Phase 6: encryption
-MEASURES="$NET_MEASURES $ENC_MEASURES"
+# Phase 7: application layer (port-isolation is a switch setting, but it came with Phase 7)
+APP_MEASURES="port-isolation tb-customers tb-rate-limits tb-alarms login-lockout"
+MEASURES="$NET_MEASURES $ENC_MEASURES $APP_MEASURES"
 LOG_FLAG=/run/iot-drop-logging
 mapfile -t SENSORS < <(awk '!/^[[:space:]]*#/ && NF {print $1}' sensors/devices.conf)
 
@@ -203,3 +205,49 @@ pcap_start() {
   PCAP_PID=$!; sleep 2
 }
 pcap_stop() { docker stop -t 2 demo-pcap >/dev/null 2>&1; wait "$PCAP_PID" 2>/dev/null; return 0; }
+
+# ---- Phase 7 --------------------------------------------------------------------------
+# state_with_off MEASURE... -> path of a temporary copy of the wanted state in which the named
+# measures are "off". Tests of earlier phases export IOT_STATE_CONF=<that file>, so the
+# demos' restore (apply-state.sh) does not switch later phases' measures on.
+state_with_off() {
+  local f; f="$(mktemp /tmp/iot-state.XXXXXX)"
+  awk -v off="$*" 'BEGIN {n = split(off, o, " "); for (i = 1; i <= n; i++) x[o[i]] = 1}
+       ($1 in x) {print $1, "off"; next} {print}' "$STATE_CONF" > "$f"
+  echo "$f"
+}
+
+# ThingsBoard system administrator REST (tenant profile, security settings): tb_sys_api METHOD PATH
+tb_sys_login() {
+  jq -n --arg u "${TB_SYSADMIN_USERNAME:-sysadmin@thingsboard.org}" --arg p "$TB_SYSADMIN_PASSWORD" '{username: $u, password: $p}' \
+    | curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -er .token
+}
+tb_sys_api() {
+  [[ -n "${TB_SYS_JWT:-}" ]] || TB_SYS_JWT="$(tb_sys_login)" || return 1
+  if [[ $1 == GET ]]; then curl -fsS "$TB_URL$2" -H "X-Authorization: Bearer $TB_SYS_JWT"
+  else curl -fsS -X "$1" "$TB_URL$2" -H "X-Authorization: Bearer $TB_SYS_JWT" -H 'Content-Type: application/json' -d @-; fi
+}
+# tb_code METHOD PATH [JWT] -> HTTP status only (body discarded), for checks of what is refused
+tb_code() {
+  curl -s -o /dev/null -w '%{http_code}' -X "$1" "$TB_URL$2" -H "X-Authorization: Bearer ${3:-$TB_JWT}"
+}
+# tb_user_login EMAIL PASSWORD_VARIABLE -> JWT (the password is read from the variable, never printed
+# and never on a command line: jq builds the body, curl reads it from stdin)
+tb_user_login() {
+  jq -n --arg u "$1" --arg p "${!2}" '{username: $u, password: $p}' \
+    | curl -fsS -X POST "$TB_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- | jq -er .token
+}
+# env_new_password VAR: appends VAR=<random 24 letters/digits> to .env (mode 600) and reloads it
+env_new_password() {
+  ( umask 077; touch .env; [[ -s .env && "$(tail -c1 .env)" != "" ]] && echo >> .env
+    printf '%s=%s\n' "$1" "$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 24)" >> .env )
+  load_env
+}
+# Revoked devices (security/revoke.sh): one name per line in the git-ignored secrets/revoked.list.
+# x509.sh leaves them alone, so apply-state.sh after a redeploy does not undo a revoke.
+REVOKED_LIST="$PROJECT_DIR/secrets/revoked.list"
+is_revoked() { [[ -r "$REVOKED_LIST" ]] && grep -qx -- "$1" "$REVOKED_LIST"; }
+SITES="Home Factory Farm"
+site_devices() { awk -v s="$1" '!/^[[:space:]]*#/ && $2 == s {print $1}' sensors/devices.conf; }
+site_user() { echo "$(tr 'A-Z' 'a-z' <<<"$1")-user@lab.local"; }
+site_pw_var() { echo "TB_$(tr 'a-z' 'A-Z' <<<"$1")_USER_PASSWORD"; }

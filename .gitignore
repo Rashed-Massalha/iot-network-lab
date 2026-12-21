@@ -28,3 +28,4 @@ sensors/mode/*
 demos/captures/
 *.pcap
 *.pcapng
+__pycache__/
