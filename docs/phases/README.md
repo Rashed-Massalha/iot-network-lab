@@ -11,7 +11,7 @@ results, self-check commands, undo steps and open issues. Full design: `../desig
 | 3 | [Sites](phase-03-sites.md) | done | 2026-12-20 | 3 VLAN switches, 18 sensors (fixed MACs), 802.1Q trunks, router-on-a-stick; no lab node has a management interface (back door closed). |
 | 4 | [Sensors sending data](phase-04-sensors-data.md) | done | 2026-12-20 | 18 sensors send every 5 s over one MQTT connection each; idempotent provisioning (profiles, devices, assets, tokens, 4 dashboards); failover with real data: no reading lost in F1–F4 thanks to client timestamps and a resend backlog. |
 | 5 | [Security: network](phase-05-security-network.md) | done | 2026-12-21 | Nine on/off measures (VLAN ACL + source check, site isolation, dead VLAN, MAC allowlist, drop logging, passive OSPF, OSPF HMAC-SHA256, cloud default-deny, rate limits), MSS baseline, 10 before/after demos; all on by default, F1–F4 unchanged. |
-| 6 | Security: encryption | not started | | MQTT over TLS, X.509, WireGuard. |
+| 6 | [Security: encryption](phase-06-security-encryption.md) | done | 2026-12-21 | Lab PKI (EC P-256); MQTT over TLS on 8883 (TLS 1.2/1.3) with plain 1883 blocked from the lab; X.509 certificate per sensor instead of tokens; WireGuard tunnels site routers ↔ r-cloud between loopbacks (policy routing, MTU 1420); demos 11, 12, 14; switching causes one spread reconnect per sensor, no data loss; all on by default. |
 | 7 | Security: application | not started | | Credentials, customers per site, rate limits, alarms. |
 | 8 | Demo packaging | not started | | Demo scripts and presentation story. |
 

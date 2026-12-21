@@ -264,7 +264,59 @@ in each filter.
   and never passes the router. ARP spoofing inside a VLAN is possible too; the MAC allowlist
   checks the frame's sender, not the content of ARP messages.
 - Sensors can still ping the routers' own addresses (gateways, links, loopbacks).
-- MQTT is still unencrypted (Phase 6).
+- MQTT was unencrypted until Phase 6 (see "Encryption").
+
+## Encryption (built in Phase 6)
+
+Three more toggles in the same framework (`security/all.sh status encryption`):
+
+| Measure | Where | "On" means |
+|---|---|---|
+| mqtt-tls | sensors, ThingsBoard, r-cloud | sensors use MQTT over TLS (8883) and verify ThingsBoard's certificate (lab CA, SAN IP 10.100.0.10); r-cloud drops 1883 from the site subnets (`iot_mqtt_tls`, logged) |
+| x509 | sensors, ThingsBoard | each device's credentials are its own X.509 certificate (CN = device name); no token; needs mqtt-tls |
+| wireguard | r-home, r-factory, r-farm, r-cloud | one tunnel per site router to r-cloud, between loopbacks; site VLANs ↔ 10.100.0.0/24 only through the tunnels |
+
+**PKI** (`scripts/pki/pki.sh`, all files in the git-ignored `pki/`): one lab CA (EC P-256,
+10 years), server certificate `CN=thingsboard`, `SAN IP:10.100.0.10` (2 years), one client
+certificate per sensor (`CN=<device>`, 2 years, 696 bytes). EC P-256 instead of RSA: smaller
+certificates (fewer bytes in every handshake, fits easily in one segment) and cheaper
+handshakes when 18 sensors reconnect at once (F4).
+
+**ThingsBoard's key** must be readable by uid 799 (ThingsBoard) but not by others. It lives
+in the Docker volume `tb-mqtt-tls` (owner 799, mode 600), filled by a short-lived root helper
+container (`scripts/pki/install_tb_tls.sh`) and mounted read-only at `/etc/iot-tls`. No sudo,
+nothing world-readable in the repo folder, port 8883 not published on the host.
+
+**Sensor transport mode:** `sensors/mode/transport` (`plain`/`tls`/`x509`), bind-mounted into
+all sensors and read before every connect. A toggle writes the file and stops each sensor's
+current `mosquitto_pub` once; the sensor reconnects in the new mode after its random 2–5 s
+delay. If ThingsBoard has already closed a session itself (it does when credentials change),
+the sensor is not stopped a second time: exactly one reconnect per switch.
+
+**WireGuard design**
+
+| Item | Value |
+|---|---|
+| endpoints | router loopbacks 10.255.0.1/2/3 ↔ 10.255.0.21, UDP 51820 (outer packets follow OSPF) |
+| tunnel addresses | 10.254.0.0/24: r-cloud .1, r-home .2, r-factory .3, r-farm .4 |
+| what goes in | policy rules, priority 100 → table 200. Site router: from its 3 VLAN subnets → 10.100.0.0/24 dev wg0. r-cloud: from 10.100.0.0/24 and 10.254.0.0/24 → the 9 VLAN subnets dev wg0; everything coming out of wg0 → 10.100.0.0/24 dev eth3 only |
+| what stays outside | OSPF, loopbacks, router-to-router traffic, inter-site traffic |
+| source address | zebra route-map `WG-SRC`: OSPF routes to the peer loopbacks get `src <own loopback>` |
+| firewall | `iot_wireguard`: UDP 51820 only from the peer loopbacks to the own loopback, loaded before the tunnel exists (WireGuard roaming); cloud-firewall and rate-limit treat wg0 like an ISP link |
+| MTU | 1420 (WireGuard default: 1500-byte internet path − 60 bytes IPv4/UDP/WireGuard, room for IPv6); MSS 1380 by the always-on clamping rule |
+| keys | `secrets/wireguard/<router>.key` (git-ignored, 600), given to the router via stdin at runtime |
+| ICMP | `icmp_errors_use_inbound_ifaddr = 1` while on, so traceroute answers stay in the tunnel |
+
+Why policy routing and not a plain static route: a static /24 loses against any more specific
+OSPF route (a rogue /32, demo 05). The rules are checked before the normal table.
+
+### Known limits after Phase 6
+
+- Same-VLAN traffic, ARP spoofing and pings to router addresses: unchanged (Phase 5).
+- Revocation means removing the certificate from the device in ThingsBoard (or switching the
+  device back to a token); ThingsBoard has no revocation list for single X.509 certificates.
+- Certificates expire 2028-12-19; renewal is manual (`scripts/pki/pki.sh renew`, then
+  `security/x509.sh refresh`).
 
 ## Sensor telemetry (built in Phase 4)
 

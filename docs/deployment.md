@@ -32,9 +32,9 @@ Recorded on 2026-12-20 (Task 1).
 | Lab test image | `alpine:3.22` |
 | FRR (routers) | `quay.io/frrouting/frr:10.7.1` (Phase 0) |
 | Debug toolbox | `nicolaka/netshoot:v0.17` (Phase 2; never a lab node) |
-| Lab routers | `iot-lab/router:1.0`, built locally from `images/router/Dockerfile`: FRR 10.7.1 + nftables 1.1.3, conntrack-tools 1.4.8, ulogd 2.0.9 (Phase 5) |
+| Lab routers | `iot-lab/router:1.1`, built locally from `images/router/Dockerfile`: FRR 10.7.1 + nftables 1.1.3, conntrack-tools 1.4.8, ulogd 2.0.9 (Phase 5), wireguard-tools (wg) 1.0.20250521 (Phase 6) |
 | Lab switches | `iot-lab/switch:1.1`, built locally from `images/switch/Dockerfile`: iproute2 + nftables (Phase 5; 1.0 in Phase 3 had no nftables) |
-| Attacker toolbox | `iot-lab/attacker:1.0`, built locally from `images/attacker/Dockerfile`: nmap and nping 7.97, tcpdump, mosquitto clients, curl, iproute2, FRR 10.2 (Phase 5) |
+| Attacker toolbox | `iot-lab/attacker:1.1`, built locally from `images/attacker/Dockerfile`: nmap and nping 7.97, tcpdump, mosquitto clients, curl, iproute2, FRR 10.2 (Phase 5), openssl 3.5 (Phase 6) |
 | Lab sensors | `eclipse-mosquitto:2` (Phase 3) |
 
 ### Pinned container images
@@ -59,6 +59,9 @@ docker pull nicolaka/netshoot:v0.17        # debug toolbox + ThingsBoard attach 
 | postgres | 18 | 5bf055c7e002 |
 | nicolaka/netshoot | v0.17 | 7c6d613e96cb (latest release on 2026-12-20) |
 | iot-lab/switch (local build) | 1.0 | a31221e0023b (Alpine 3.22 + iproute2 6.15.0-r0, 16.8 MB) |
+| iot-lab/switch (local build) | 1.1 | ddaad667f8a9 (+ nftables, 20.2 MB) |
+| iot-lab/router (local build) | 1.1 | edad5ea09ba9 (FRR 10.7.1 + nftables, conntrack, ulogd, wg; 301 MB) |
+| iot-lab/attacker (local build) | 1.1 | aa45e507e7f9 (Alpine 3.22 + tools + openssl, 92.9 MB) |
 
 Commands used to collect these:
 
@@ -315,9 +318,10 @@ for n in $(docker network ls -q); do docker network inspect -f '{{.Name}} {{rang
 ```bash
 cd ~/iot-network-lab
 docker pull nicolaka/netshoot:v0.17
+scripts/pki/pki.sh && scripts/pki/install_tb_tls.sh      # 0. certificates + ThingsBoard's TLS volume (Phase 6)
 (cd thingsboard && docker compose up -d)                  # 1. ThingsBoard first
 until [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080)" = 200 ]; do sleep 5; done
-for i in router:1.0 switch:1.1 attacker:1.0; do          # local images (Phase 5), only if missing
+for i in router:1.1 switch:1.1 attacker:1.1; do          # local images (Phase 5/6), only if missing
   docker image inspect iot-lab/$i >/dev/null 2>&1 || docker build -t iot-lab/$i images/${i%:*}
 done
 containerlab deploy -t lab/iot.clab.yml --reconfigure     # 2. lab (needs the running "thingsboard" container)
@@ -440,7 +444,7 @@ Tokens: never print them. To check that a sensor has one without showing it:
 command does not show the key):
 
 ```bash
-for i in router:1.0 switch:1.1 attacker:1.0; do docker build -t iot-lab/$i images/${i%:*}; done
+for i in router:1.1 switch:1.1 attacker:1.1; do docker build -t iot-lab/$i images/${i%:*}; done   # tags since Phase 6
 grep -q '^OSPF_AUTH_KEY=' .env || printf 'OSPF_AUTH_KEY=%s\n' "$(openssl rand -hex 16)" >> .env
 ```
 
@@ -472,3 +476,56 @@ write the key into the bind-mounted `configs/frr/<router>/frr.conf`, which is in
 
 **Host and Tailscale access** to ThingsBoard (8080) is not changed by any measure: it does
 not pass r-cloud. No host port was opened, and the host firewall is untouched.
+
+---
+
+## 15. Encryption: MQTT over TLS, X.509, WireGuard (Phase 6)
+
+**Once per machine** (after section 14; nothing here needs sudo, no port is published):
+
+```bash
+scripts/pki/pki.sh                  # lab CA, ThingsBoard + 18 sensor certificates in pki/ (git-ignored)
+scripts/pki/install_tb_tls.sh       # certificate + key into the Docker volume tb-mqtt-tls (owner 799, key 600)
+(cd thingsboard && docker compose up -d)     # the compose file enables the 8883 listener
+lab/attach-thingsboard.sh && security/apply-state.sh
+containerlab deploy -t lab/iot.clab.yml --reconfigure && lab/attach-thingsboard.sh && security/apply-state.sh
+```
+
+The compose file refers to the volume as `external`: `docker compose up` fails with a clear
+message if `install_tb_tls.sh` has not run. WireGuard keys are made by
+`security/wireguard.sh on` on first use (`secrets/wireguard/`, git-ignored, mode 600). The
+host kernel's WireGuard module is used; it loads by itself on Ubuntu 24.04.
+
+**Start order** (with Phase 6): ThingsBoard → deploy → `lab/attach-thingsboard.sh` →
+`security/apply-state.sh`. After a ThingsBoard restart: attach, then apply-state (it changes
+nothing if all is in place).
+
+```bash
+security/all.sh status encryption      # mqtt-tls, x509, wireguard
+security/x509.sh off                   # back to tokens (same values); mqtt-tls stays on
+security/mqtt-tls.sh off               # plain MQTT (switches x509 off first)
+scripts/pki/pki.sh list                # certificates, serials, expiry
+demos/run_all.sh --quiet 11 12 14      # the three encryption demos
+```
+
+**Certificates**
+- New sensor: add it to `sensors/devices.conf` as before, then `scripts/pki/pki.sh sensor
+  <name>` (also done by a plain `scripts/pki/pki.sh`), redeploy (the topology needs the new
+  sensor's bind) and `security/x509.sh on` (gives the new device its certificate).
+- Renew (same key, new expiry): `scripts/pki/pki.sh renew <name>` then `security/x509.sh refresh`.
+- Key lost or stolen: `scripts/pki/pki.sh rekey <name>` then `security/x509.sh refresh`. The
+  old certificate stops working at once, because ThingsBoard knows only the new one.
+- Revoke (take a sensor out): `scripts/pki/pki.sh revoke <name>` (deletes key and certificate,
+  notes the serial in `pki/revoked.txt`) and give the device other credentials or delete it
+  in ThingsBoard (`docs/thingsboard-guide.md`, 6.7). ThingsBoard has no revocation list.
+- Server certificate (expires 2028-12-19): delete `pki/server/server.crt`, run
+  `scripts/pki/pki.sh` and `scripts/pki/install_tb_tls.sh`. ThingsBoard watches the two files
+  and reloads them; restart it if in doubt (then attach and apply-state).
+
+**Tests with another wanted state:** `IOT_STATE_CONF=<file> security/apply-state.sh` uses
+that file instead of `security/state.conf` (`tests/phase5.sh` does this to keep the Phase 6
+measures off).
+
+**Captures** from the demos are in `demos/captures/` (git-ignored). The "before" captures
+contain access tokens: never commit or share them; delete them when not needed
+(`rm demos/captures/*.pcap`).

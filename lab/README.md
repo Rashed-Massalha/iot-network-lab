@@ -4,7 +4,10 @@
 ThingsBoard attached behind r-cloud. Phase 3: per site a VLAN switch and 6 sensors; no node
 has a management interface (`network-mode: none`), so use `docker exec`. Phase 4: the
 sensors send telemetry to ThingsBoard (`sensors/sensor.sh`). Phase 5: `rogue-home`, an idle
-attacker on sw-home's spare port eth8, and the security toggles in `security/`.
+attacker on sw-home's spare port eth8, and the security toggles in `security/`. Phase 6: the
+sensors bind `sensors/mode/` (transport mode) and their own `pki/sensors/<device>/`
+(certificate and key, read-only); the routers (image 1.1) carry WireGuard tools for the
+tunnels to r-cloud (`security/wireguard.sh`).
 
 Phases 1–4 tests expect the open network: run them through `tests/run_all.sh`, or switch the
 measures off first (`security/all.sh off`, afterwards `security/apply-state.sh`).
@@ -49,7 +52,8 @@ Interface-level plan: `docs/design.md`.
 ## Commands (run from the repo root, `~/iot-network-lab`)
 
 ```bash
-for i in router:1.1 switch:1.1 attacker:1.1; do docker build -t iot-lab/$i images/${i%:*}; done   # once: local images (Phase 5)
+for i in router:1.1 switch:1.1 attacker:1.1; do docker build -t iot-lab/$i images/${i%:*}; done   # once: local images (Phase 5/6)
+scripts/pki/pki.sh && scripts/pki/install_tb_tls.sh  # once: certificates + ThingsBoard's TLS volume, BEFORE deploy (Phase 6)
 (cd thingsboard && docker compose up -d)            # ThingsBoard must be running first
 scripts/provision_tb.sh                             # ThingsBoard devices + sensor token files, BEFORE deploy (Phase 4)
 containerlab deploy  -t lab/iot.clab.yml            # start (about 10 s; OSPF FULL a few s later)
@@ -62,7 +66,8 @@ tests/phase2.sh                                     # Phase 2 tests (~3 min; RES
 tests/phase3.sh                                     # Phase 3 tests (~2 min)
 tests/phase4.sh                                     # Phase 4 tests (~13 min; FAILOVER=0 for ~1 min)
 tests/phase5.sh                                     # Phase 5 tests (~25 min; ONLY="toggles matrix" runs single tests)
-tests/run_all.sh                                    # everything: phases 0-4 with security off, then phase 5
+tests/phase6.sh                                     # Phase 6 tests (~30 min; ONLY="pki x509 wireguard" runs single tests)
+tests/run_all.sh                                    # everything: phases 0-4 with security off, phase 5 with Phase 6 off, then phase 6
 ```
 
 Talk to a router (FRR's shell is `vtysh`, Cisco-like):

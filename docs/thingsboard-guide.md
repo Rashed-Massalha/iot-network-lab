@@ -266,6 +266,29 @@ most 3 open connections, 100 packets per second. A device that hits them sees it
 attempts time out; the drops are logged (`security/drop-log.sh r-cloud`). A new device in a
 site subnet needs no firewall change. ThingsBoard's own settings were not touched.
 
+### 5.2 MQTT over TLS listener (Phase 6)
+
+ThingsBoard listens for MQTT over TLS on **8883** (inside the lab only; not published on the
+host) and still for plain MQTT on 1883. Set in `thingsboard/docker-compose.yml` with the
+official variables of `thingsboard.yml` (tb-node 4.3.1.9, `transport.mqtt.ssl`):
+
+| Variable | Value |
+|---|---|
+| `MQTT_SSL_ENABLED` | `true` |
+| `MQTT_SSL_BIND_PORT` | `8883` |
+| `MQTT_SSL_PROTOCOL` | `TLSv1.2` (default; measured: TLS 1.2 and 1.3 accepted, 1.0 and 1.1 refused) |
+| `MQTT_SSL_CREDENTIALS_TYPE` | `PEM` |
+| `MQTT_SSL_PEM_CERT` / `MQTT_SSL_PEM_KEY` | `/etc/iot-tls/server.crt` / `server.key` (Docker volume `tb-mqtt-tls`) |
+
+The certificate is signed by the lab CA and valid for `IP:10.100.0.10`. ThingsBoard asks a
+client for a certificate but does not require one: a device with an access token logs in over
+TLS as before; a device with X.509 credentials logs in with its certificate. Its log shows
+`Registered certificate watcher: MQTT SSL Credentials` at start: when the two files change,
+it reloads them. There is no UI page for these settings; they are not stored in the database.
+
+From the lab, r-cloud lets 8883 through and, while mqtt-tls is on, drops 1883 from the site
+subnets. The host's `127.0.0.1:1883` (tests, `test-sensor-01`) is not affected.
+
 ## 6. The lab sensors and dashboards (Phase 4)
 
 The 18 sensor containers send a reading every 5 s over MQTT to 10.100.0.10:1883 (through
@@ -403,6 +426,39 @@ its switch port (checklist in 6.1): sw-home eth1–eth6 = temperature, humidity,
 garage door, lights, power meter (same order on sw-factory and sw-farm as in
 `sensors/devices.conf`).
 
+### 6.7 Device credentials: access token or X.509 certificate (Phase 6)
+
+**See them:** **Entities → Devices**, click the device, then **Manage credentials** in the
+device details. The **Device Credentials** dialog shows the **Credentials type**: **Access
+token** (the token is shown; never paste it anywhere) or **X.509** (the field **Certificate in
+PEM format** holds the device's certificate). With x509 on (the default) all 18 lab sensors
+show X.509; `test-sensor-01` keeps its access token.
+
+**Change them by script, not by hand.** `security/x509.sh on` gives every device its own
+certificate from `pki/sensors/<device>/client.crt`; `security/x509.sh off` sets each device
+back to **the same** access token as before (from `sensors/tokens/`). Both use the REST API
+(`GET /api/device/{id}/credentials`, `POST /api/device/credentials`). If you change a sensor's
+credentials in the dialog, the sensor can no longer log in until the credentials match what
+it uses again; `security/x509.sh on` (or `off`) repairs it.
+
+**Replace a sensor's certificate** (renewal, or the key may be stolen):
+`scripts/pki/pki.sh renew <device>` (same key) or `rekey <device>` (new key), then
+`security/x509.sh refresh`. ThingsBoard then only knows the new certificate; the old one is
+refused at once, and the sensor reconnects with the new one.
+
+**Revoke a sensor's certificate:** ThingsBoard keeps no revocation list. A certificate works
+only while it is the device's credentials, so revoking means one of: (a) **Manage
+credentials** → type **Access token** with a new random token (the certificate is no longer
+accepted), (b) delete the device, or (c) by script `scripts/pki/pki.sh revoke <device>` and
+then (a) or (b). ThingsBoard compares the whole certificate, not its name: a different
+certificate with the same CN, even from the lab CA, is refused.
+
+**Rotate an access token** (when x509 is off and a token may be known to someone else):
+**Manage credentials** → **Access token**, enter a new token, **Save**; then write it into
+`sensors/tokens/<device>.token` without replacing the file (`printf '%s\n' "$NEW" > file`, so
+the sensor's bind mount sees it). Demo 11 does this by script (`rotate_token` in
+`security/lib.sh`).
+
 ### 6.6 Rebuild everything from the repo
 
 ThingsBoard state for the lab is fully reproducible from the repo plus `.env`:
@@ -430,3 +486,4 @@ restore it from a database backup (3.8) if needed.
 | 3 | 2026-12-20 | No configuration changes. `tests/phase3.sh` publishes test `temperature` values to `test-sensor-01` from each of the 18 sensor containers over the lab, then resets the latest value to 24.5. |
 | 4 | 2026-12-20 | `scripts/provision_tb.sh`: 16 device profiles (one per sensor type, no alarm rules), 18 devices named like the sensor containers with server attributes `site`, `vlan`, `ip`, `mac`, `sensorType`, `inactivityTimeout` = 30000; asset profile `site`, assets `Home`, `Factory`, `Farm` with `Contains` relations to their devices; access tokens copied to `sensors/tokens/` (git-ignored). Dashboards `IoT lab - Home`, `- Factory`, `- Farm`, `- Overview` imported from `thingsboard/dashboards/`. The 18 sensors send telemetry every 5 s, with their own timestamps. `tests/phase4.sh` restarts ThingsBoard once (F4) and injects one value (`temperature` 25.55) into `home-temperature`. No customers, no rule-chain or platform-setting changes. |
 | 5 | 2026-12-20 | No ThingsBoard changes. The lab network in front of it changed: from the lab only MQTT (1883/8883) and ping reach 10.100.0.10, with rate limits (section 5.1). Host and Tailscale access to 8080 unchanged. The Phase 5 tests publish one 6000-byte test value (`blob`) to `test-sensor-01`, and the demos stop live data for about 15 s (backfilled by the sensors). |
+| 6 | 2026-12-21 | MQTT over TLS listener on 8883 enabled through `MQTT_SSL_*` variables in the compose file; certificate and key from the Docker volume `tb-mqtt-tls` (section 5.2). Container recreated (devices, tokens, data unchanged). With x509 on, the credentials of the 18 sensor devices are their X.509 certificates; `security/x509.sh off` restores the same access tokens. `home-front-door` got a new access token (demo 11 rotates the "stolen" one) and a fake `open = 1` reading at a timestamp ending in .777 (demo 11); client attribute `demo14` on `home-front-door` (demo 14); `tests/phase6.sh` writes and deletes the client attribute `mtu_test` on `home-temperature`. No rule-chain or platform-setting changes. |

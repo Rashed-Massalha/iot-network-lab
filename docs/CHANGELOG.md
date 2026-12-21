@@ -2,6 +2,33 @@
 
 Newest entry first.
 
+## [2026-12-21 02:10] Phase 6: encryption (MQTT over TLS, X.509 per sensor, WireGuard)
+
+**Summary:** Three more on/off measures: mqtt-tls (sensors use MQTT over TLS on 8883 and verify ThingsBoard's certificate; r-cloud drops plain 1883 from the sites), x509 (each sensor logs in with its own client certificate; switching back restores the same tokens), wireguard (tunnels from the site routers to r-cloud between loopbacks; only site VLANs ↔ 10.100.0.0/24 inside, by policy routing). A lab PKI (EC P-256) and ThingsBoard's TLS listener (key in a volume owned by uid 799). Demos 11, 12, 14. Default: all on. Details: `docs/phases/phase-06-security-encryption.md`.
+
+**Files added / modified / deleted:**
+- Added `scripts/pki/pki.sh`, `scripts/pki/install_tb_tls.sh`, `security/mqtt-tls.sh`, `security/x509.sh`, `security/wireguard.sh`, `configs/security/mqtt-tls.nft`, `configs/security/wireguard.nft`, `sensors/mode/README.md`, `demos/11-tls.sh`, `demos/12-wireguard.sh`, `demos/14-x509.sh`, `tests/pcap_mqtt.py`, `tests/phase6.sh`, `docs/phases/phase-06-security-encryption.md`.
+- Modified `.gitignore`, `thingsboard/docker-compose.yml`, `sensors/sensor.sh`, `lab/iot.clab.yml`, `images/router/Dockerfile` (1.1), `images/attacker/Dockerfile` (1.1), `configs/security/sites/*.nft`, `security/lib.sh`, `security/all.sh`, `security/apply-state.sh`, `security/state.conf`, `scripts/provision_tb.sh`, `demos/03 05 07 09 10`, `demos/lib.sh`, `demos/run_all.sh`, `tests/phase4.sh`, `tests/phase5.sh`, `tests/run_all.sh`, `docs/design.md`, `docs/deployment.md` (section 15), `docs/thingsboard-guide.md` (5.2, 6.7, log), `docs/problems.md`, `docs/phases/README.md`, `lab/README.md`.
+
+**Commands run on the server:**
+```bash
+scripts/pki/pki.sh && scripts/pki/install_tb_tls.sh       # keys never shown
+docker build -t iot-lab/router:1.1 images/router; docker build -t iot-lab/attacker:1.1 images/attacker
+(cd thingsboard && docker compose up -d thingsboard-ce)
+containerlab deploy -t lab/iot.clab.yml --reconfigure && lab/attach-thingsboard.sh && security/apply-state.sh
+tests/run_all.sh       # 1st run: 4 problems, fixed; 2nd run: phases 0-5 PASS, phase 6 80/82
+ONLY=failover tests/phase6.sh   # after changing the F3b check: 20/20
+```
+
+**How to verify:**
+```bash
+security/all.sh status encryption      # 3 x on
+demos/run_all.sh --quiet 11 12 14      # 3 x PASS
+ONLY="pki tls_listener x509 wireguard" tests/phase6.sh
+```
+
+**Notes / open issues:** After every deploy or ThingsBoard restart: `lab/attach-thingsboard.sh`, then `security/apply-state.sh`. Demo captures in `demos/captures/` contain tokens: never commit or share. Certificates expire 2028-12-19 (renew: `scripts/pki/pki.sh renew`, `security/x509.sh refresh`). ThingsBoard has no revocation list: revoke by changing or deleting the device's credentials.
+
 ## [2026-12-21 00:30] Phase 5: network-layer security measures
 
 **Summary:** Nine security measures, each an on/off script with a before/after demo: VLAN ACL with source address check, site isolation, dead VLAN for spare ports, MAC allowlist, rate-limited drop logging, passive OSPF, OSPF HMAC-SHA256 authentication, default-deny firewall on r-cloud, rate limits. MSS clamping is always on. Default: all on. Failover F1–F4 passes with everything on. Details: `docs/phases/phase-05-security-network.md`.
