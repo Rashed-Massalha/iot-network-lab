@@ -10,7 +10,7 @@
 #     shorter than 12 characters are rejected.
 # Usage: demos/19-login-lockout.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
-. "$(dirname "$0")/lib7.sh"
+. "$PROJECT_DIR/demos/lib7.sh"          # after lib.sh (it sets PROJECT_DIR and cd's there)
 title "password guessing and account lockout"
 U=lockout-test@lab.local; PWV=TB_LOCKOUT_TEST_PASSWORD
 SHORT_PW="Ab3$(openssl rand -hex 2)"          # 7 characters, made up for this run, never stored

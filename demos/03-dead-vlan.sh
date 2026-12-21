@@ -15,7 +15,9 @@ probe() {  # prints three words: gateway sensor thingsboard = yes|no
   echo "$o"; }
 
 say "The attacker plugs a device into the free port eth8 of the Home switch and takes an address from VLAN 30."
-need dead-vlan=off
+# port-isolation (Phase 7) also stops the rogue from reaching the power meter; it is switched
+# off here so the demo shows what dead-vlan alone does (state.conf is restored at the end)
+need dead-vlan=off port-isolation=off
 sleep 1; p="$(probe)"; echo "reaches gateway / power meter / ThingsBoard:$MP: $p" | show
 [[ "$p" == "yes yes yes" ]] && pass "BEFORE: the rogue device reaches the gateway, a sensor and ThingsBoard" || fail "BEFORE: $p"
 

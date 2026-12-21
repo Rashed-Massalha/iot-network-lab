@@ -7,7 +7,7 @@
 #     the REST API a Factory device, the overview dashboard and any credential change are denied.
 # Usage: demos/15-customers.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
-. "$(dirname "$0")/lib7.sh"
+. "$PROJECT_DIR/demos/lib7.sh"          # after lib.sh (it sets PROJECT_DIR and cd's there)
 title "customers: each site sees only its own devices"
 U="$(site_user Home)"; PWV="$(site_pw_var Home)"
 FD=factory-gas-leak; HD=home-lights

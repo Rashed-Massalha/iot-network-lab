@@ -7,12 +7,18 @@
 #     refuses every new login. AFTER quarantine: not one packet of the light gets past its router.
 # Usage: demos/13-revoke.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
-. "$(dirname "$0")/lib7.sh"
+. "$PROJECT_DIR/demos/lib7.sh"          # after lib.sh (it sets PROJECT_DIR and cd's there)
 title "revoke and quarantine the hacked light"
 L=home-lights; KEY=brightness; MP="$(mqtt_port)"
 mapfile -t OTHERS < <(others_except $L)
 cleanup_demo() { security/quarantine.sh $L off >/dev/null 2>&1; security/revoke.sh $L restore >/dev/null 2>&1; }
 session() { on_node $L netstat -tn 2>/dev/null | awk -v p=":$MP\$" '$6 == "ESTABLISHED" && $5 ~ p {print $4}' | head -1; }
+# ThingsBoard's side: established TCP connections from the light's address (its /proc/net/tcp;
+# after a quarantine the light's own kernel may still list a dead connection as ESTABLISHED,
+# because the routers drop its packets silently)
+LIP="$(awk -v d=$L '$1 == d {print $4}' sensors/devices.conf)"
+LHEX="$(IFS=.; set -- $LIP; printf '%02X%02X%02X%02X' "$4" "$3" "$2" "$1")"
+tb_conns() { docker exec thingsboard cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk -v h="$LHEX:" '$4 == "01" && index($3, h)' | grep -c .; }
 own_auth() { if [[ "$(mode_now)" == x509 ]]; then echo cert:pki/sensors/$L; else echo token:sensors/tokens/$L.token; fi; }
 START="$(ms)"
 
@@ -44,7 +50,8 @@ security/quarantine.sh $L on | show
 ping_from $L 10.1.30.1 && fail "AFTER quarantine: the light still reaches its gateway" || pass "AFTER quarantine: the light cannot even reach its own gateway"
 opens $L $TB_IP "$MP" && fail "AFTER quarantine: the light still opens a connection to ThingsBoard" || pass "AFTER quarantine: no connection to ThingsBoard"
 on_node r-home nft list chain inet iot_quarantine drop_q | grep counter | sed 's/^ */r-home drop_q: /' | show
-[[ "$(session)" == "" ]] && pass "AFTER quarantine: the light has no open session" || fail "AFTER quarantine: session $(session) still open"
+for i in $(seq 1 10); do [[ "$(tb_conns)" == 0 ]] && break; sleep 1; done
+n="$(tb_conns)"; [[ $n == 0 ]] && pass "AFTER quarantine: ThingsBoard has no connection from the light ($LIP)" || fail "AFTER quarantine: ThingsBoard still has $n connection(s) from $LIP"
 GAP="$(max_gap "$START" "$(ms)" "${OTHERS[@]}")"
 awk -v g="$GAP" 'BEGIN{exit !(g <= 8)}' && pass "the other 17 sensors kept delivering (largest gap $GAP s)" || fail "the other 17 sensors: gap $GAP s"
 

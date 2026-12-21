@@ -7,7 +7,7 @@
 #     (c) humidity 150 % -> "Invalid data" (impossible value: broken or tampered sensor), cleared.
 # Usage: demos/16-alarms.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
-. "$(dirname "$0")/lib7.sh"
+. "$PROJECT_DIR/demos/lib7.sh"          # after lib.sh (it sets PROJECT_DIR and cd's there)
 title "alarms: offline, anomaly, invalid data"
 G=factory-gas-leak; H=home-humidity; L=home-lights
 PORT="$(on_node sw-home bridge fdb show br br0 | awk '$1 == "02:00:01:30:00:11" {print $3; exit}')"; PORT=${PORT:-eth5}

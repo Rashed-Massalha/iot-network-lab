@@ -12,7 +12,7 @@
 #     the first burst; the excess is never stored; the other 17 sensors have no gap.
 # Usage: demos/17-message-flood.sh [--quiet]
 . "$(dirname "$0")/lib.sh"
-. "$(dirname "$0")/lib7.sh"
+. "$PROJECT_DIR/demos/lib7.sh"          # after lib.sh (it sets PROJECT_DIR and cd's there)
 title "the hacked light floods ThingsBoard with valid messages"
 L=home-lights; MP="$(mqtt_port)"; RATE=100; SECS=20; N=$((RATE * SECS))
 mapfile -t OTHERS < <(others_except $L)
