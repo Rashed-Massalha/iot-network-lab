@@ -8,6 +8,7 @@
 #        sensors/tokens/<device>.token); mode -> tls; every sensor reconnects once
 #   refresh: after scripts/pki/pki.sh renew/rekey, load the new certificates into ThingsBoard
 # Tokens and keys are never printed and never on a command line.
+# Devices revoked with security/revoke.sh (secrets/revoked.list) are left alone (Phase 7).
 # Usage: security/x509.sh on|off|status|refresh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -42,8 +43,9 @@ _refresh() { _same_cert "$1" && return 0; _to_x509 "$1" && echo "$1"; }
 
 TB_JWT="$(tb_login)" || { echo "$MEASURE: ERROR: cannot log in to ThingsBoard" >&2; exit 1; }
 export TB_JWT
-st="$(parallel _creds "${SENSORS[@]}")" || { echo "$MEASURE: ERROR reading device credentials" >&2; exit 1; }
-n_x="$(grep -c ' X509_CERTIFICATE$' <<<"$st")"; n_all=${#SENSORS[@]}
+LIVE=(); for d in "${SENSORS[@]}"; do is_revoked "$d" || LIVE+=("$d"); done
+st="$(parallel _creds "${LIVE[@]}")" || { echo "$MEASURE: ERROR reading device credentials" >&2; exit 1; }
+n_x="$(grep -c ' X509_CERTIFICATE$' <<<"$st")"; n_all=${#LIVE[@]}
 mode="$(mode_now)"
 
 case $1 in
