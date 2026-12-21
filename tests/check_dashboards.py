@@ -30,6 +30,12 @@ q = urllib.parse.quote
 cache_dev, cache_keys, cache_attr, cache_wt = {}, {}, {}, {}
 
 def devices_for(flt):
+    if flt.get("type") == "deviceType":          # e.g. the overview's alarm table: all sensor profiles
+        key = "type:" + ",".join(sorted(flt["deviceTypes"]))
+        if key not in cache_dev:
+            cache_dev[key] = [d for t in flt["deviceTypes"]
+                              for d in call(f"/api/tenant/devices?pageSize=100&page=0&type={q(t)}", jwt)["data"]]
+        return cache_dev[key]
     name = flt["entityNameFilter"]
     if not flt.get("resolveMultiple"):
         try:
