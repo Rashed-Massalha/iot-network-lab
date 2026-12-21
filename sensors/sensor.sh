@@ -21,6 +21,11 @@
 # The backlog is cut to its last 12 readings once the connection has been healthy for
 # 60 s, then every 30 s (same TCP connection, nothing unacknowledged in its send queue); it holds at most
 # 720 readings (1 hour at 5 s). Readings continue on schedule while disconnected.
+# Pacing (Phase 7, ThingsBoard rate limits): the backlog is resent only once the connection
+# is up, newest reading first, at most REPLAY_RATE (5) readings per second, next to the live
+# readings. ThingsBoard keeps the newest value as "latest", so the order does not matter for
+# the stored data. Readings taken while still connecting go into the backlog, not straight
+# to mosquitto_pub (they would arrive in one burst when the connection comes up).
 #
 # Environment (set in lab/iot.clab.yml; nothing secret there):
 #   DEVICE_NAME     ThingsBoard device name (= node name), e.g. home-temperature
@@ -74,6 +79,8 @@ BACKLOG=/tmp/sensor.backlog                   # readings not yet known to be sto
 NEXTFILE=/tmp/sensor.next                     # uptime (s) at which the next reading is due
 KEEP=12                                       # readings kept when the backlog is trimmed
 MAXLOG=720                                    # upper limit of the backlog
+REPLAYF=/tmp/sensor.replay                    # backlog copy being resent (newest first)
+REPLAY_RATE="${REPLAY_RATE:-5}"               # backlog readings resent per second (Phase 7)
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $DEVICE: $*" >&3; }
 seed() { od -An -N4 -tu4 /dev/urandom | tr -d ' '; }
@@ -113,7 +120,7 @@ pub_gone() {  # true once mosquitto_pub has exited (unknown PID = still starting
 # ---- log a new broker connection; stop mosquitto_pub when the connection is lost.
 #      Keeps the current connection if a second, short-lived one exists (e.g. a test's
 #      own mosquitto_pub in this container). Sets SENDQ = bytes not yet acknowledged. ----
-CONN=""; SENDQ=0; REPLAY=0
+CONN=""; SENDQ=0; REPLAY=0; RPOS=1; RLEFT=0
 conn_watch() {
   local cur out
   out="$(netstat -tn 2>/dev/null | awk -v p=":$MQTT_PORT\$" -v c="$CONN" '
@@ -123,7 +130,13 @@ conn_watch() {
   cur="${out%% *}"; SENDQ="${out##* }"
   [ "$cur" = "$CONN" ] && return 0
   if [ -n "$cur" ]; then
-    log "MQTT connection up: $cur -> $MQTT_HOST:$MQTT_PORT (backlog resent: $REPLAY readings)"
+    # copy of the backlog, newest first, resent at REPLAY_RATE per second by generate()
+    REPLAY=0; RPOS=1; RLEFT=0
+    if [ -s "$BACKLOG" ]; then
+      tac "$BACKLOG" > "$REPLAYF" 2>/dev/null || sed '1!G;h;$!d' "$BACKLOG" > "$REPLAYF"
+      REPLAY="$(wc -l < "$REPLAYF")"; RLEFT=$REPLAY
+    fi
+    log "MQTT connection up: $cur -> $MQTT_HOST:$MQTT_PORT (backlog resent: $REPLAY readings, at most $REPLAY_RATE per second)"
   else
     log "MQTT connection lost; stopping mosquitto_pub (restart loop reconnects after a random delay)"
     kill "$(pub_pid)" 2>/dev/null
@@ -172,14 +185,21 @@ trim_backlog() {  # N: keep the last N readings
 generate() {
   HEALTHY=0
   trim_backlog "$MAXLOG"
-  if [ -s "$BACKLOG" ]; then REPLAY="$(wc -l < "$BACKLOG")"; cat "$BACKLOG" 2>/dev/null; fi
+  CONN=""; RLEFT=0
   while :; do
     pub_gone && exit 0
+    if [ "$RLEFT" -gt 0 ] && [ -n "$CONN" ]; then   # paced backlog resend
+      n=$REPLAY_RATE; [ "$n" -gt "$RLEFT" ] && n=$RLEFT
+      sed -n "${RPOS},$((RPOS + n - 1))p" "$REPLAYF"
+      RPOS=$((RPOS + n)); RLEFT=$((RLEFT - n))
+    fi
     if due; then
       conn_watch
-      if [ -n "$CONN" ] && [ "$SENDQ" = 0 ]; then HEALTHY=$((HEALTHY + INTERVAL)); else HEALTHY=0; fi
+      # healthy = connected, nothing unacknowledged, backlog fully resent (only then trimmed)
+      if [ -n "$CONN" ] && [ "$SENDQ" = 0 ] && [ "$RLEFT" = 0 ]; then HEALTHY=$((HEALTHY + INTERVAL)); else HEALTHY=0; fi
       if [ "$HEALTHY" -ge 60 ]; then trim_backlog "$KEEP"; HEALTHY=30; fi
-      take_reading && printf '%s\n' "$MSG"     # dies here (SIGPIPE) if mosquitto_pub has gone
+      # live reading: straight to mosquitto_pub once connected, otherwise only into the backlog
+      take_reading && [ -n "$CONN" ] && printf '%s\n' "$MSG"     # dies here (SIGPIPE) if mosquitto_pub has gone
     elif [ -z "$CONN" ]; then
       conn_watch                               # still connecting: look every second
     fi
