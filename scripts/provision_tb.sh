@@ -179,8 +179,10 @@ for file in "$DASHDIR"/*.json; do
     if [[ "$(jq -r '.configuration.description // ""' <<<"$cur")" == "$desc" ]]; then
       say ok "dashboard $title"
     else
+      # keeps assignedCustomers, so a rebuild does not undo security/tb-customers.sh
       must POST /api/dashboard "$(jq --arg d "$desc" --argjson cur "$cur" \
-        '.configuration.description = $d | .id = $cur.id | .version = $cur.version' "$file")" >/dev/null
+        '.configuration.description = $d | .id = $cur.id | .version = $cur.version
+          | .assignedCustomers = $cur.assignedCustomers' "$file")" >/dev/null
       say updated "dashboard $title"
     fi
   fi
